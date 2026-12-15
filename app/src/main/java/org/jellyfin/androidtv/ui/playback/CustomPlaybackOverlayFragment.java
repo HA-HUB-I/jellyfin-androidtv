@@ -17,7 +17,6 @@ import android.view.WindowManager;
 import android.view.animation.Animation;
 import android.view.animation.AnimationUtils;
 import android.widget.LinearLayout;
-import android.widget.RelativeLayout;
 import android.widget.TextView;
 
 import androidx.activity.OnBackPressedCallback;
@@ -102,7 +101,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
     private static final int GUIDE_HOURS = 9;
 
     BaseItemDto mSelectedProgram;
-    RelativeLayout mSelectedProgramView;
+    View mSelectedProgramView;
     private boolean mGuideVisible = false;
     private LocalDateTime mCurrentGuideStart;
     private LocalDateTime mCurrentGuideEnd;
@@ -1221,7 +1220,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         }
     }
 
-    public void setSelectedProgram(RelativeLayout programView) {
+    public void setSelectedProgram(View programView) {
         mSelectedProgramView = programView;
         if (mSelectedProgramView instanceof ProgramGridCell) {
             mSelectedProgram = ((ProgramGridCell) mSelectedProgramView).getProgram();
