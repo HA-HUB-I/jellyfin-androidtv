@@ -131,3 +131,7 @@ fun programProgress(start: LocalDateTime?, end: LocalDateTime?, now: LocalDateTi
 /** Index of the item to focus when the list opens, the playing channel or the first item. */
 fun initialChannelIndex(channels: List<BaseItemDto>, currentId: UUID?): Int =
 	channels.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+
+/** Index of the row to focus when the list opens, the playing channel or the first row. */
+fun initialRowIndex(rows: List<ChannelRowModel>, currentId: UUID?): Int =
+	rows.indexOfFirst { it.id == currentId }.coerceAtLeast(0)

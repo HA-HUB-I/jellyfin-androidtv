@@ -2,7 +2,6 @@ package org.jellyfin.androidtv.ui.playback.overlay
 
 import android.content.Context
 import android.util.AttributeSet
-import android.widget.ImageView
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -19,7 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -27,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,16 +56,23 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.ui.base.Text
-import org.jellyfin.androidtv.ui.composable.AsyncImage
 import org.jellyfin.androidtv.ui.livetv.ChannelListTab
-import org.jellyfin.androidtv.ui.livetv.availableTabs
-import org.jellyfin.androidtv.ui.livetv.resolveTab
-import org.jellyfin.androidtv.ui.livetv.filterChannelsForTab
-import org.jellyfin.androidtv.ui.livetv.initialChannelIndex
+import org.jellyfin.androidtv.ui.livetv.ChannelPanelContent
+import org.jellyfin.androidtv.ui.livetv.ChannelRowModel
+import org.jellyfin.androidtv.ui.livetv.GuideTiming
+import org.jellyfin.androidtv.ui.livetv.coerceTab
+import org.jellyfin.androidtv.ui.livetv.initialRowIndex
 import org.jellyfin.androidtv.ui.livetv.programProgress
-import org.jellyfin.androidtv.util.ImageHelper
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.koin.compose.koinInject
+import coil3.ImageLoader
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import coil3.size.Size
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.flow.collectLatest
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -73,7 +80,8 @@ import java.util.UUID
 
 data class ChannelPanelState(
 	val visible: Boolean = false,
-	val channels: List<BaseItemDto> = emptyList(),
+	/** Rows of every category, prepared when the channels are loaded */
+	val content: ChannelPanelContent = ChannelPanelContent(),
 	val currentChannelId: UUID? = null,
 	val loading: Boolean = false,
 	/** Incremented every time the panel is opened to reset the focus and auto hide timer */
@@ -89,7 +97,18 @@ private val PanelBackground = Color(0xE6101418)
 private val RowFocusedBackground = Color(0xFF263238)
 private val AccentColor = Color(0xFF00A4DC)
 private val SecondaryText = Color(0xFFB0BEC5)
-private val TimeFormatter: DateTimeFormatter = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+internal val ChannelTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+
+/** Height in pixels of the channel logos, the same size is requested everywhere so the memory cache is hit. */
+internal const val CHANNEL_LOGO_HEIGHT = 96
+private const val CHANNEL_LOGO_WIDTH = 134
+
+/** Request for a channel logo, used by the rows and to load the logos in advance (same key, no crossfade). */
+internal fun channelLogoRequest(context: Context, url: String): ImageRequest = ImageRequest.Builder(context)
+	.data(url)
+	.size(Size(CHANNEL_LOGO_WIDTH, CHANNEL_LOGO_HEIGHT))
+	.crossfade(false)
+	.build()
 
 @Composable
 fun ChannelPanel(
@@ -101,25 +120,29 @@ fun ChannelPanel(
 ) {
 	if (!state.visible) return
 
-	val imageHelper = koinInject<ImageHelper>()
-	val tabs = remember(state.channels) { availableTabs(state.channels) }
-	val tab = remember(state.channels, state.tab) { resolveTab(state.tab, state.channels) }
+	val imageLoader = koinInject<ImageLoader>()
+	val tabs = state.content.tabs
+	val tab = coerceTab(state.tab, tabs)
 	var returnToList by remember { mutableIntStateOf(0) }
 	val railRequester = remember { FocusRequester() }
-	var interactions by remember { mutableIntStateOf(0) }
+	// Not a compose state, a key press must not recompose the list
+	val interactions = remember { MutableStateFlow(0) }
 	var now by remember { mutableStateOf(LocalDateTime.now()) }
 	val listState = rememberLazyListState()
 	val focusRequester = remember { FocusRequester() }
-	val items = remember(state.channels, tab) { filterChannelsForTab(state.channels, tab) }
+	val items = state.content.rowsFor(tab)
 	// Row that gets the focus when the list opens or the focus comes back from the categories
 	val initialId = remember(items, state.currentChannelId) {
-		items.getOrNull(initialChannelIndex(items, state.currentChannelId))?.id
+		items.getOrNull(initialRowIndex(items, state.currentChannelId))?.id
 	}
+	var categorySwitchStart by remember { mutableLongStateOf(0L) }
 
 	// Auto hide when the remote is not used
-	LaunchedEffect(interactions, state.openCount) {
-		delay(AUTO_HIDE_DELAY_MS)
-		onClose()
+	LaunchedEffect(state.openCount) {
+		interactions.collectLatest {
+			delay(AUTO_HIDE_DELAY_MS)
+			onClose()
+		}
 	}
 
 	// Keep the progress bars up to date
@@ -132,20 +155,26 @@ fun ChannelPanel(
 
 	// Focus the playing channel when the list opens or the channels are loaded for the first time, the same happens
 	// when the focus returns from the category rail
-	LaunchedEffect(state.openCount, state.channels.isNotEmpty(), returnToList) {
+	LaunchedEffect(state.openCount, !state.content.isEmpty, returnToList) {
 		now = LocalDateTime.now()
 		if (items.isEmpty()) return@LaunchedEffect
-		val index = initialChannelIndex(items, state.currentChannelId)
+		val index = initialRowIndex(items, state.currentChannelId)
 		listState.scrollToItem((index - 2).coerceAtLeast(0))
 		repeat(3) {
 			withFrameNanos { }
-			if (runCatching { focusRequester.requestFocus() }.isSuccess) return@LaunchedEffect
+			if (runCatching { focusRequester.requestFocus() }.isSuccess) {
+				GuideTiming.log("channel panel list focused")
+				return@LaunchedEffect
+			}
 		}
 	}
 
-	var firstTab by remember { mutableStateOf(true) }
+	// The rows of the new category are already prepared, wait for them to be laid out to measure the switch
 	LaunchedEffect(tab) {
-		if (firstTab) firstTab = false else listState.scrollToItem(0)
+		if (categorySwitchStart == 0L) return@LaunchedEffect
+		repeat(2) { withFrameNanos { } }
+		GuideTiming.log("channel panel category switch", categorySwitchStart, "tab=$tab rows=${items.size}")
+		categorySwitchStart = 0L
 	}
 
 	// A long press of OK that started before the panel opened must not be handled by a row
@@ -162,7 +191,7 @@ fun ChannelPanel(
 				.background(PanelBackground)
 				.onPreviewKeyEvent { event ->
 					// Any key, also on the category rail, restarts the auto hide timer
-					interactions++
+					interactions.value++
 					val key = event.key
 					when {
 						key == Key.Back || key == Key.Escape || key == Key.ButtonB -> {
@@ -198,18 +227,18 @@ fun ChannelPanel(
 						state = listState,
 						modifier = Modifier.fillMaxSize(),
 					) {
-						itemsIndexed(items, key = { _, channel -> channel.id }) { index, channel ->
+						items(items, key = { it.id }, contentType = { "channel" }) { row ->
 							ChannelRow(
-								channel = channel,
-								isCurrent = channel.id == state.currentChannelId,
+								row = row,
+								imageLoader = imageLoader,
+								isCurrent = row.id == state.currentChannelId,
 								now = now,
-								logoUrl = imageHelper.getPrimaryImageUrl(channel, height = 96),
-								isLast = index == items.lastIndex,
-								onClick = { onSelect(channel) },
-								onLongClick = { onToggleFavorite(channel) },
+								isLast = row === items.last(),
+								onClick = { onSelect(row.channel) },
+								onLongClick = { onToggleFavorite(row.channel) },
 								onClose = onClose,
 								onRight = { if (tabs.size > 1) runCatching { railRequester.requestFocus() } },
-								modifier = if (channel.id == initialId) Modifier.focusRequester(focusRequester) else Modifier,
+								modifier = if (row.id == initialId) Modifier.focusRequester(focusRequester) else Modifier,
 							)
 						}
 					}
@@ -228,7 +257,14 @@ fun ChannelPanel(
 					ChannelTabChip(
 						label = stringResource(entry.labelRes()),
 						selected = tab == entry,
-						onFocused = { onTabChange(entry) },
+						onFocused = {
+							if (entry != tab) {
+								categorySwitchStart = GuideTiming.now()
+								// Applied in the next layout pass, the new rows are never laid out at the old position
+								listState.requestScrollToItem(0)
+								onTabChange(entry)
+							}
+						},
 						onReturn = { returnToList++ },
 						isFirst = index == 0,
 						isLast = index == tabs.lastIndex,
@@ -310,10 +346,10 @@ private fun ChannelTabChip(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChannelRow(
-	channel: BaseItemDto,
+	row: ChannelRowModel,
+	imageLoader: ImageLoader,
 	isCurrent: Boolean,
 	now: LocalDateTime,
-	logoUrl: String?,
 	isLast: Boolean,
 	onClick: () -> Unit,
 	onLongClick: () -> Unit,
@@ -323,8 +359,9 @@ private fun ChannelRow(
 ) {
 	val interactionSource = remember { MutableInteractionSource() }
 	var focused by remember { mutableStateOf(false) }
+	val channel = row.channel
 	val program = channel.currentProgram
-	val progress = programProgress(program?.startDate, program?.endDate, now)
+	val progress = programProgress(row.programStart, row.programEnd, now)
 
 	Row(
 		verticalAlignment = Alignment.CenterVertically,
@@ -384,11 +421,14 @@ private fun ChannelRow(
 			modifier = Modifier.size(width = 56.dp, height = 40.dp),
 			contentAlignment = Alignment.Center,
 		) {
-			if (logoUrl != null) {
+			if (row.logoUrl != null) {
+				val context = LocalContext.current
+				val request = remember(row.logoUrl) { channelLogoRequest(context, row.logoUrl) }
 				AsyncImage(
-					url = logoUrl,
-					scaleType = ImageView.ScaleType.FIT_CENTER,
-					aspectRatio = 1.4f,
+					model = request,
+					imageLoader = imageLoader,
+					contentDescription = null,
+					contentScale = ContentScale.Fit,
 					modifier = Modifier.fillMaxSize(),
 				)
 			}
@@ -426,9 +466,9 @@ private fun ChannelRow(
 					overflow = TextOverflow.Ellipsis,
 					modifier = Modifier.weight(1f),
 				)
-				program?.endDate?.let { end ->
+				row.endTime?.let { endTime ->
 					Text(
-						text = end.format(TimeFormatter),
+						text = endTime,
 						color = SecondaryText,
 						fontSize = 12.sp,
 						maxLines = 1,

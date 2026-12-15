@@ -160,4 +160,11 @@ class ChannelPanelLogicTests : FunSpec({
 		coerceTab(ChannelListTab.NEWS, listOf(ChannelListTab.ALL, ChannelListTab.KIDS)) shouldBe ChannelListTab.ALL
 		coerceTab(ChannelListTab.KIDS, listOf(ChannelListTab.ALL, ChannelListTab.KIDS)) shouldBe ChannelListTab.KIDS
 	}
+
+	test("the playing channel row is focused first") {
+		val rows = listOf(one, two, ten).map { createChannelRow(it, null, DateTimeFormatter.ISO_LOCAL_TIME) }
+		initialRowIndex(rows, ten.id) shouldBe 2
+		initialRowIndex(rows, UUID.randomUUID()) shouldBe 0
+		initialRowIndex(rows, null) shouldBe 0
+	}
 })
