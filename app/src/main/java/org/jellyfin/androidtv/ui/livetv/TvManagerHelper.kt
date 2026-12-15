@@ -35,20 +35,19 @@ fun BaseItemDto.copyWithLastPlayedDate(
 
 private val channelNumberChunks = Regex("\\d+|\\D+")
 
-/**
- * Compare channel numbers in natural order (e.g. "2" < "10", "1.2" < "1.10").
- * Channels without a number are sorted last.
- */
-internal fun compareChannelNumbers(a: String?, b: String?): Int {
-	val first = a?.trim().orEmpty()
-	val second = b?.trim().orEmpty()
-	if (first.isEmpty() || second.isEmpty()) return first.isEmpty().compareTo(second.isEmpty())
+/** Split a channel number into alternating digit and non-digit chunks, null when the channel has no number. */
+internal fun splitChannelNumber(number: String?): List<String>? {
+	val trimmed = number?.trim().orEmpty()
+	if (trimmed.isEmpty()) return null
+	return channelNumberChunks.findAll(trimmed).map { it.value }.toList()
+}
 
-	val firstChunks = channelNumberChunks.findAll(first).map { it.value }.toList()
-	val secondChunks = channelNumberChunks.findAll(second).map { it.value }.toList()
-	for (i in 0 until minOf(firstChunks.size, secondChunks.size)) {
-		val x = firstChunks[i]
-		val y = secondChunks[i]
+private fun compareChannelNumberChunks(first: List<String>?, second: List<String>?): Int {
+	if (first == null || second == null) return (first == null).compareTo(second == null)
+
+	for (i in 0 until minOf(first.size, second.size)) {
+		val x = first[i]
+		val y = second[i]
 		val result = if (x[0].isDigit() && y[0].isDigit()) {
 			val xDigits = x.trimStart('0')
 			val yDigits = y.trimStart('0')
@@ -59,25 +58,45 @@ internal fun compareChannelNumbers(a: String?, b: String?): Int {
 		}
 		if (result != 0) return result
 	}
-	return firstChunks.size.compareTo(secondChunks.size)
+	return first.size.compareTo(second.size)
+}
+
+/**
+ * Compare channel numbers in natural order (e.g. "2" < "10", "1.2" < "1.10").
+ * Channels without a number are sorted last.
+ */
+internal fun compareChannelNumbers(a: String?, b: String?): Int =
+	compareChannelNumberChunks(splitChannelNumber(a), splitChannelNumber(b))
+
+private class ChannelSortKey(val channel: BaseItemDto) {
+	// Split once per channel instead of once per comparison
+	val number = splitChannelNumber(channel.number)
+	val name = channel.name.orEmpty()
+	val favorite = channel.userData?.isFavorite == true
 }
 
 internal fun Collection<BaseItemDto>.sortedByChannelOrder(
 	order: LiveTvChannelOrder,
 	favsAtTop: Boolean,
 ): List<BaseItemDto> {
-	val byName = compareBy<BaseItemDto, String>(String.CASE_INSENSITIVE_ORDER) { it.name.orEmpty() }
+	val byName = compareBy<ChannelSortKey, String>(String.CASE_INSENSITIVE_ORDER) { it.name }
 	val comparator = when (order) {
-		LiveTvChannelOrder.CHANNEL_NUMBER -> Comparator<BaseItemDto> { a, b -> compareChannelNumbers(a.number, b.number) }
+		LiveTvChannelOrder.CHANNEL_NUMBER -> Comparator<ChannelSortKey> { a, b -> compareChannelNumberChunks(a.number, b.number) }
 			.then(byName)
 		else -> byName
 	}
 
-	return if (favsAtTop) sortedWith(compareByDescending<BaseItemDto> { it.userData?.isFavorite == true }.then(comparator))
-	else sortedWith(comparator)
+	val keys = map(::ChannelSortKey)
+	val sorted = if (favsAtTop) keys.sortedWith(compareByDescending<ChannelSortKey> { it.favorite }.then(comparator))
+	else keys.sortedWith(comparator)
+	return sorted.map { it.channel }
 }
 
-fun loadLiveTvChannels(fragment: Fragment, callback: (channels: Collection<BaseItemDto>?) -> Unit) {
+fun loadLiveTvChannels(
+	fragment: Fragment,
+	addCurrentProgram: Boolean = true,
+	callback: (channels: Collection<BaseItemDto>?) -> Unit,
+) {
 	val liveTvPreferences by fragment.inject<LiveTvPreferences>()
 	val api by fragment.inject<ApiClient>()
 

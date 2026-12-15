@@ -104,8 +104,16 @@ public class TvManager {
     }
 
     public static void loadAllChannels(Fragment fragment, Function<Integer, Void> outerResponse) {
+        loadAllChannels(fragment, true, outerResponse);
+    }
+
+    /**
+     * Load all channels. The embedded current programme makes the response several times larger, so callers
+     * that do not use it (such as the guide, which loads the programmes separately) should not ask for it.
+     */
+    public static void loadAllChannels(Fragment fragment, boolean addCurrentProgram, Function<Integer, Void> outerResponse) {
         final long channelsStart = GuideTiming.now();
-        TvManagerHelperKt.loadLiveTvChannels(fragment, channels -> {
+        TvManagerHelperKt.loadLiveTvChannels(fragment, addCurrentProgram, channels -> {
             GuideTiming.log("channels loaded", channelsStart, "count=" + (channels == null ? "failed" : channels.size()));
             if (channels != null) {
                 allChannels = new ArrayList<>(channels);
