@@ -348,6 +348,9 @@ fun ItemRowAdapter.retrieveLiveTvRecommendedPrograms(
 				api.liveTvApi.getRecommendedPrograms(query).content
 			}
 
+			// Programmes that are on air right now are tuned directly instead of opening their details first
+			val selectAction = if (query.isAiring == true) BaseRowItemSelectAction.Play else BaseRowItemSelectAction.ShowDetails
+
 			setItems(
 				items = response.items,
 				transform = { item, _ ->
@@ -355,6 +358,7 @@ fun ItemRowAdapter.retrieveLiveTvRecommendedPrograms(
 						item,
 						false,
 						isStaticHeight,
+						selectAction,
 					)
 				}
 			)
