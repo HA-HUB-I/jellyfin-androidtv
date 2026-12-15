@@ -286,7 +286,7 @@ class LiveTvKeyHandler(
 	}
 
 	private companion object {
-		const val DEBOUNCE_DELAY = 350L
+		const val DEBOUNCE_DELAY = 200L
 		const val REPEAT_INTERVAL = 400L
 		const val REQUEST_VALID_TIME = 3000L
 		const val NUMBER_TIMEOUT = 2000L

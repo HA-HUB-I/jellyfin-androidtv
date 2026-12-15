@@ -42,6 +42,10 @@ class ChannelBannerView @JvmOverloads constructor(
 	private val nextTime: TextView
 
 	private var loadJob: Job? = null
+
+	/** Id of the channel currently displayed, null when the banner is hidden */
+	var channelId: java.util.UUID? = null
+		private set
 	private val hideTask = Runnable { hide() }
 
 	init {
@@ -67,6 +71,7 @@ class ChannelBannerView @JvmOverloads constructor(
 	 */
 	fun show(api: ApiClient, scope: CoroutineScope, channel: BaseItemDto) {
 		loadJob?.cancel()
+		channelId = channel.id
 
 		channelText.text = listOfNotNull(channel.number, channel.name).joinToString("  ")
 		bind(NowNext(null, null))
@@ -102,6 +107,7 @@ class ChannelBannerView @JvmOverloads constructor(
 		loadJob?.cancel()
 		loadJob = null
 		removeCallbacks(hideTask)
+		channelId = null
 		isVisible = false
 	}
 

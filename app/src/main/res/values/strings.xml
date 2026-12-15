@@ -284,8 +284,8 @@
     <string name="lbl_zap_with_seek_keys">Switch channels with fast-forward/rewind</string>
     <string name="lbl_zap_with_seek_keys_description">Fast-forward for the next channel and rewind for the previous channel</string>
     <string name="lbl_zap_favorites_only">Only zap between favorite channels</string>
-    <string name="lbl_zap_show_info">Show channel info when zapping</string>
-    <string name="lbl_zap_show_info_description">Show the current and next programme for a few seconds after switching channels</string>
+    <string name="lbl_zap_show_info">Show channel info when switching channels</string>
+    <string name="lbl_zap_show_info_description">Show the current and next programme for a few seconds after switching or starting a channel</string>
     <string name="lbl_channel_banner_now">Now</string>
     <string name="lbl_channel_banner_next">Next</string>
     <string name="lbl_channel_banner_time_range">%1$s - %2$s</string>
