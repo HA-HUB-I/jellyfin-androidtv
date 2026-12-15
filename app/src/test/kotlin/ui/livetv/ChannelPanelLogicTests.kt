@@ -6,6 +6,7 @@ import io.kotest.matchers.shouldBe
 import org.jellyfin.androidtv.preference.constant.LiveTvChannelOrder
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.ChannelType
 import org.jellyfin.sdk.model.api.UserItemDataDto
 import java.time.LocalDateTime
 import java.util.UUID
@@ -47,6 +48,62 @@ class ChannelPanelLogicTests : FunSpec({
 		filterChannelsForTab(ordered, ChannelListTab.ALL) shouldBe ordered
 		filterChannelsForTab(ordered, ChannelListTab.FAVORITES) shouldBe listOf(two, none)
 		filterChannelsForTab(ordered, ChannelListTab.RECENT) shouldBe listOf(ten, two)
+	}
+
+	fun withProgram(
+		name: String,
+		genres: List<String>? = null,
+		channelType: ChannelType? = null,
+		movie: Boolean? = null,
+		kids: Boolean? = null,
+		news: Boolean? = null,
+		sports: Boolean? = null,
+		series: Boolean? = null,
+	) = channel(null, name).copy(
+		channelType = channelType,
+		currentProgram = BaseItemDto(
+			id = UUID.randomUUID(),
+			type = BaseItemKind.PROGRAM,
+			genres = genres,
+			isMovie = movie,
+			isKids = kids,
+			isNews = news,
+			isSports = sports,
+			isSeries = series,
+		),
+	)
+
+	test("content categories use programme flags and genres") {
+		val film = withProgram("Film", movie = true)
+		val filmGenre = withProgram("Film2", genres = listOf("Action Movie"))
+		val cartoons = withProgram("Cartoons", kids = true)
+		val headlines = withProgram("Headlines", genres = listOf("News"))
+		val football = withProgram("Football", sports = true, series = true)
+		val show = withProgram("Show", series = true)
+		val radio = withProgram("Radio", genres = listOf("Pop Music"), channelType = ChannelType.RADIO)
+		val list = listOf(film, filmGenre, cartoons, headlines, football, show, radio)
+
+		filterChannelsForTab(list, ChannelListTab.MOVIES) shouldBe listOf(film, filmGenre)
+		filterChannelsForTab(list, ChannelListTab.KIDS) shouldBe listOf(cartoons)
+		filterChannelsForTab(list, ChannelListTab.NEWS) shouldBe listOf(headlines)
+		filterChannelsForTab(list, ChannelListTab.SPORTS) shouldBe listOf(football)
+		filterChannelsForTab(list, ChannelListTab.SERIES) shouldBe listOf(show)
+		filterChannelsForTab(list, ChannelListTab.MUSIC) shouldBe listOf(radio)
+		filterChannelsForTab(list, ChannelListTab.RADIO) shouldBe listOf(radio)
+	}
+
+	test("empty categories are hidden and a missing selection falls back to all") {
+		availableTabs(emptyList()) shouldBe listOf(ChannelListTab.ALL)
+
+		val list = listOf(withProgram("News", news = true), two, ten)
+		availableTabs(list) shouldBe listOf(
+			ChannelListTab.ALL,
+			ChannelListTab.FAVORITES,
+			ChannelListTab.RECENT,
+			ChannelListTab.NEWS,
+		)
+		resolveTab(ChannelListTab.NEWS, list) shouldBe ChannelListTab.NEWS
+		resolveTab(ChannelListTab.SPORTS, list) shouldBe ChannelListTab.ALL
 	}
 
 	test("progress is clamped and unknown without times") {

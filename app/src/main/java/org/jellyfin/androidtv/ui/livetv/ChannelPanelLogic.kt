@@ -2,12 +2,16 @@ package org.jellyfin.androidtv.ui.livetv
 
 import org.jellyfin.androidtv.preference.constant.LiveTvChannelOrder
 import org.jellyfin.sdk.model.api.BaseItemDto
+import org.jellyfin.sdk.model.api.ChannelType
 import java.time.Duration
 import java.time.LocalDateTime
 import java.util.UUID
 
-/** Groups of channels that can be shown in the channel list over Live TV playback. */
-enum class ChannelListTab { ALL, FAVORITES, RECENT }
+/**
+ * Categories of channels that can be shown in the channel list over Live TV playback. The first three are based on
+ * the user, the others on what every server reports about the programme that is on now and the channel type.
+ */
+enum class ChannelListTab { ALL, FAVORITES, RECENT, MOVIES, SERIES, KIDS, NEWS, SPORTS, MUSIC, RADIO }
 
 private const val RECENT_CHANNEL_LIMIT = 20
 
@@ -24,15 +28,46 @@ fun orderChannelsForPanel(
 	favsAtTop = favoritesFirst,
 )
 
+private fun List<String>?.hasGenre(vararg words: String) =
+	this?.any { genre -> words.any { genre.contains(it, ignoreCase = true) } } == true
+
+/** Whether the channel (using the programme that is on now) belongs to a content category. */
+fun channelMatchesTab(channel: BaseItemDto, tab: ChannelListTab): Boolean {
+	val program = channel.currentProgram
+	val genres = program?.genres ?: channel.genres
+	return when (tab) {
+		ChannelListTab.ALL -> true
+		ChannelListTab.FAVORITES -> channel.userData?.isFavorite == true
+		ChannelListTab.RECENT -> channel.userData?.lastPlayedDate != null
+		ChannelListTab.MOVIES -> program?.isMovie == true || genres.hasGenre("movie", "film")
+		ChannelListTab.SERIES -> program?.isSeries == true && program.isNews != true && program.isSports != true &&
+			program.isKids != true
+		ChannelListTab.KIDS -> program?.isKids == true || genres.hasGenre("kids", "children", "cartoon")
+		ChannelListTab.NEWS -> program?.isNews == true || genres.hasGenre("news")
+		ChannelListTab.SPORTS -> program?.isSports == true || genres.hasGenre("sport")
+		ChannelListTab.MUSIC -> genres.hasGenre("music")
+		ChannelListTab.RADIO -> channel.channelType == ChannelType.RADIO
+	}
+}
+
 /** Select the channels of a tab from the [ordered] channels. */
 fun filterChannelsForTab(ordered: List<BaseItemDto>, tab: ChannelListTab): List<BaseItemDto> = when (tab) {
 	ChannelListTab.ALL -> ordered
-	ChannelListTab.FAVORITES -> ordered.filter { it.userData?.isFavorite == true }
 	ChannelListTab.RECENT -> ordered
 		.filter { it.userData?.lastPlayedDate != null }
 		.sortedByDescending { it.userData?.lastPlayedDate }
 		.take(RECENT_CHANNEL_LIMIT)
+
+	else -> ordered.filter { channelMatchesTab(it, tab) }
 }
+
+/** The tabs to offer for [channels], "All" is always present and tabs without channels are left out. */
+fun availableTabs(channels: List<BaseItemDto>): List<ChannelListTab> =
+	ChannelListTab.entries.filter { it == ChannelListTab.ALL || channels.any { channel -> channelMatchesTab(channel, it) } }
+
+/** The [selected] tab when it is still available, otherwise "All". */
+fun resolveTab(selected: ChannelListTab, channels: List<BaseItemDto>): ChannelListTab =
+	if (selected in availableTabs(channels)) selected else ChannelListTab.ALL
 
 /** Fraction (0..1) of the programme that has aired at [now], or null when the times are not known. */
 fun programProgress(start: LocalDateTime?, end: LocalDateTime?, now: LocalDateTime): Float? {
