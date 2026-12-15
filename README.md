@@ -1,3 +1,5 @@
+> **Live TV / IPTV fork.** This fork adds Live TV improvements (channel panel with categories, zapping keys, faster guide). See [docs/report](docs/report/README.md) for what changed, measurements, test setup and AI assistance.
+
 <h1 align="center">Jellyfin for Android TV</h1>
 <h3 align="center">Part of the <a href="https://jellyfin.org">Jellyfin Project</a></h3>
 
