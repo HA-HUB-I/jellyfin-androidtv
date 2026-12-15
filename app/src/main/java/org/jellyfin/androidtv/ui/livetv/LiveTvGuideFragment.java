@@ -9,6 +9,7 @@ import android.graphics.Color;
 import android.os.AsyncTask;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.Process;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -68,6 +69,10 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
     public static final int PAGE_SIZE = 75;
     public static final int NORMAL_HOURS = 9;
     public static final int FILTERED_HOURS = 4;
+    /** Rows that are attached before the guide is shown, the remaining rows of the page follow while it is visible. */
+    private static final int FIRST_SCREEN_ROWS = 15;
+    /** Rows below the focused channel that are attached before the guide is shown. */
+    private static final int ROWS_BELOW_FOCUS = 6;
 
     private TextView mDisplayDate;
     private TextView mTitle;
@@ -504,12 +509,30 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
         View firstFocusView;
         int displayedChannels = 0;
         long rowsStart;
+        // Counters are only touched on the UI thread, except the row build time which belongs to the worker
+        int attachedRows = 0;
+        int focusAttachedAt = -1;
+        boolean focusInPage = false;
+        boolean revealed = false;
+        long rowBuildMs = 0;
+        long cellCount = 0;
+        long attachMs = 0;
 
         @Override
         protected void onPreExecute() {
             Timber.d("*** Display programs pre-execute");
             mChannels.removeAllViews();
             mProgramRows.removeAllViews();
+
+            if (mFirstFocusChannelId != null) {
+                for (int i = mCurrentDisplayChannelStartNdx; i <= mCurrentDisplayChannelEndNdx; i++) {
+                    BaseItemDto channel = TvManager.getChannel(i);
+                    if (channel != null && mFirstFocusChannelId.equals(channel.getId())) {
+                        focusInPage = true;
+                        break;
+                    }
+                }
+            }
 
             if (mCurrentDisplayChannelStartNdx > 0) {
                 // Show a paging row for channels above
@@ -530,6 +553,9 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
 
         @Override
         protected Void doInBackground(Integer... params) {
+            // Pool threads run at background priority, which starves this thread while the UI thread is busy
+            Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT);
+
             int start = params[0];
             int end = params[1];
             boolean first = true;
@@ -542,8 +568,11 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
                 final BaseItemDto channel = TvManager.getChannel(i);
                 if (channel == null) continue;
                 List<BaseItemDto> programs = TvManager.getProgramsForChannel(channel.getId(), mFilters);
+                final long rowStart = GuideTiming.now();
                 final LinearLayout row = getProgramRow(programs, channel.getId());
                 if (row == null) continue; // no row to show
+                rowBuildMs += GuideTiming.now() - rowStart;
+                cellCount += row.getChildCount();
 
                 if (first) {
                     first = false;
@@ -561,32 +590,51 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
                 requireActivity().runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
-                        if (!getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) return;
+                        if (isCancelled() || !getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) return;
 
+                        final long attachStart = GuideTiming.now();
                         GuideChannelHeader header = getChannelHeader(requireContext(), channel);
                         mChannels.addView(header);
                         header.loadImage();
                         mProgramRows.addView(row);
+                        attachedRows++;
                         // put focus on the last tuned channel
                         if (channel.getId().equals(mFirstFocusChannelId)) {
                             firstFocusView = focusAtEnd ? row.getChildAt(row.getChildCount()-1) : row;
                             focusAtEnd = false;
                             mFirstFocusChannelId = null;
+                            focusAttachedAt = attachedRows;
                         }
+                        attachMs += GuideTiming.now() - attachStart;
 
+                        revealIfReady();
                     }
                 });
 
                 displayedChannels++;
             }
-            GuideTiming.log("rows built", rowsStart, "rows=" + displayedChannels);
+            GuideTiming.log("rows built", rowsStart, "rows=" + displayedChannels
+                    + " cells=" + cellCount + " buildMs=" + rowBuildMs
+                    + " avgRowMs=" + (displayedChannels == 0 ? 0 : rowBuildMs / displayedChannels));
             return null;
+        }
+
+        /** Show the guide once the first screen of rows and the row to focus are attached, the rest follows. */
+        private void revealIfReady() {
+            if (revealed || attachedRows < FIRST_SCREEN_ROWS) return;
+            if (focusInPage && (focusAttachedAt < 0 || attachedRows < focusAttachedAt + ROWS_BELOW_FOCUS)) return;
+
+            revealed = true;
+            mSpinner.setVisibility(View.GONE);
+            if (firstFocusView != null) firstFocusView.requestFocus();
+            GuideTiming.log("guide revealed", rowsStart, "rows=" + attachedRows);
         }
 
         @Override
         protected void onPostExecute(Void aVoid) {
             Timber.d("*** Display programs post execute");
-            GuideTiming.log("rows attached", rowsStart, "rows=" + displayedChannels);
+            GuideTiming.log("rows attached", rowsStart, "rows=" + displayedChannels + " attachMs=" + attachMs
+                    + " avgAttachMs=" + (displayedChannels == 0 ? 0 : attachMs / displayedChannels));
             logFirstDraw();
             if (mCurrentDisplayChannelEndNdx < mAllChannels.size()-1 && !mFilters.any()) {
                 // Show a paging row for channels below
@@ -616,9 +664,10 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
             mResetButton.setVisibility(mCurrentGuideStart.isAfter(LocalDateTime.now()) ? View.VISIBLE : View.GONE); // show reset button if paged ahead
 
             mSpinner.setVisibility(View.GONE);
-            if (firstFocusView != null) {
+            if (!revealed && firstFocusView != null) {
                 firstFocusView.requestFocus();
             }
+            revealed = true;
         }
     }
 
