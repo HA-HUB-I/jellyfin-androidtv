@@ -180,6 +180,11 @@ fun ChannelPanel(
 	// A long press of OK that started before the panel opened must not be handled by a row
 	var centerPressed by remember { mutableStateOf(false) }
 
+	// Holding OK on a row toggles its favourite. Handled here from the key repeat so it does not depend on
+	// the gesture timing of the row and works the same with every remote.
+	var focusedChannel by remember { mutableStateOf<BaseItemDto?>(null) }
+	var longPressHandled by remember { mutableStateOf(false) }
+
 	Box(
 		modifier = Modifier.fillMaxSize(),
 		contentAlignment = Alignment.CenterEnd,
@@ -201,11 +206,24 @@ fun ChannelPanel(
 
 						key == Key.DirectionCenter || key == Key.Enter -> when (event.type) {
 							KeyEventType.KeyDown -> {
-								if (event.nativeKeyEvent.repeatCount == 0) centerPressed = true
-								!centerPressed
+								val repeat = event.nativeKeyEvent.repeatCount
+								if (repeat == 0) {
+									centerPressed = true
+									longPressHandled = false
+								}
+								if (repeat == 1 && centerPressed && !longPressHandled) {
+									focusedChannel?.let {
+										longPressHandled = true
+										onToggleFavorite(it)
+									}
+								}
+								!centerPressed || longPressHandled
 							}
 
-							KeyEventType.KeyUp -> !centerPressed.also { centerPressed = false }
+							KeyEventType.KeyUp -> (!centerPressed || longPressHandled).also {
+								centerPressed = false
+								longPressHandled = false
+							}
 							else -> false
 						}
 
@@ -236,6 +254,7 @@ fun ChannelPanel(
 								isLast = row === items.last(),
 								onClick = { onSelect(row.channel) },
 								onLongClick = { onToggleFavorite(row.channel) },
+								onFocusedRow = { focusedChannel = row.channel },
 								onClose = onClose,
 								onRight = { if (tabs.size > 1) runCatching { railRequester.requestFocus() } },
 								modifier = if (row.id == initialId) Modifier.focusRequester(focusRequester) else Modifier,
@@ -353,6 +372,7 @@ private fun ChannelRow(
 	isLast: Boolean,
 	onClick: () -> Unit,
 	onLongClick: () -> Unit,
+	onFocusedRow: () -> Unit,
 	onClose: () -> Unit,
 	onRight: () -> Unit,
 	modifier: Modifier = Modifier,
@@ -371,7 +391,10 @@ private fun ChannelRow(
 			.padding(horizontal = 8.dp, vertical = 2.dp)
 			.clip(RoundedCornerShape(6.dp))
 			.background(if (focused) RowFocusedBackground else Color.Transparent)
-			.onFocusChanged { focused = it.isFocused }
+			.onFocusChanged {
+				focused = it.isFocused
+				if (it.isFocused) onFocusedRow()
+			}
 			.onKeyEvent { event ->
 				if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
 				when (event.key) {
