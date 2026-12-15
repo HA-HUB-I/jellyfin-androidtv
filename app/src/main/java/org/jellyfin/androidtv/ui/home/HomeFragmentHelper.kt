@@ -9,7 +9,10 @@ import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.ui.browsing.BrowseRowDef
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.MediaType
+import org.jellyfin.sdk.model.api.SortOrder
+import org.jellyfin.sdk.model.api.request.GetLiveTvChannelsRequest
 import org.jellyfin.sdk.model.api.request.GetNextUpRequest
 import org.jellyfin.sdk.model.api.request.GetRecommendedProgramsRequest
 import org.jellyfin.sdk.model.api.request.GetRecordingsRequest
@@ -83,11 +86,39 @@ class HomeFragmentHelper(
 		return HomeFragmentBrowseRowDefRow(BrowseRowDef(context.getString(R.string.lbl_on_now), query))
 	}
 
+	fun loadFavoriteChannels(): HomeFragmentRow {
+		val query = GetLiveTvChannelsRequest(
+			isFavorite = true,
+			addCurrentProgram = true,
+			enableUserData = true,
+			fields = ItemRepository.itemFields,
+			sortBy = setOf(ItemSortBy.SORT_NAME),
+			sortOrder = SortOrder.ASCENDING,
+			limit = ITEM_LIMIT_CHANNELS,
+		)
+
+		return HomeFragmentBrowseRowDefRow(BrowseRowDef(context.getString(R.string.home_section_livetv_favorites), query))
+	}
+
+	fun loadRecentChannels(): HomeFragmentRow {
+		val query = GetLiveTvChannelsRequest(
+			addCurrentProgram = true,
+			enableUserData = true,
+			fields = ItemRepository.itemFields,
+			sortBy = setOf(ItemSortBy.DATE_PLAYED),
+			sortOrder = SortOrder.DESCENDING,
+			limit = ITEM_LIMIT_CHANNELS,
+		)
+
+		return HomeFragmentBrowseRowDefRow(BrowseRowDef(context.getString(R.string.home_section_livetv_recent), query))
+	}
+
 	companion object {
 		// Maximum amount of items loaded for a row
 		private const val ITEM_LIMIT_RESUME = 50
 		private const val ITEM_LIMIT_RECORDINGS = 40
 		private const val ITEM_LIMIT_NEXT_UP = 50
 		private const val ITEM_LIMIT_ON_NOW = 20
+		private const val ITEM_LIMIT_CHANNELS = 20
 	}
 }

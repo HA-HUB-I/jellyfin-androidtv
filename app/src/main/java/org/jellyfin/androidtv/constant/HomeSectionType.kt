@@ -21,5 +21,7 @@ enum class HomeSectionType(
 	ACTIVE_RECORDINGS("activerecordings", R.string.home_section_active_recordings),
 	NEXT_UP("nextup", R.string.home_section_next_up),
 	LIVE_TV("livetv", R.string.home_section_livetv),
+	LIVE_TV_FAVORITES("livetvfavorites", R.string.home_section_livetv_favorites),
+	LIVE_TV_RECENT("livetvrecent", R.string.home_section_livetv_recent),
 	NONE("none", R.string.home_section_none),
 }

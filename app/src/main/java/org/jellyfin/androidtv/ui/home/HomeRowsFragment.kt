@@ -121,6 +121,14 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 					rows.add(helper.loadOnNow())
 				}
 
+				HomeSectionType.LIVE_TV_FAVORITES -> if (currentUser.policy?.enableLiveTvAccess == true) {
+					rows.add(helper.loadFavoriteChannels())
+				}
+
+				HomeSectionType.LIVE_TV_RECENT -> if (currentUser.policy?.enableLiveTvAccess == true) {
+					rows.add(helper.loadRecentChannels())
+				}
+
 				HomeSectionType.NONE -> Unit
 			}
 

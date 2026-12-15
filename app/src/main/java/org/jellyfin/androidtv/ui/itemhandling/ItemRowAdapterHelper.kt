@@ -465,9 +465,16 @@ fun ItemRowAdapter.retrieveLiveTvChannels(
 				).content
 			}
 
+			// Only channels that were actually played belong in a "last played" ordering
+			val items = if (query.sortBy?.contains(ItemSortBy.DATE_PLAYED) == true) {
+				response.items.filter { it.userData?.lastPlayedDate != null }
+			} else {
+				response.items
+			}
+
 			totalItems = response.totalRecordCount
 			setItems(
-				items = response.items,
+				items = items,
 				transform = { item, _ ->
 					BaseItemDtoBaseRowItem(
 						item,
@@ -477,7 +484,7 @@ fun ItemRowAdapter.retrieveLiveTvChannels(
 				},
 			)
 
-			if (response.items.isEmpty()) removeRow()
+			if (items.isEmpty()) removeRow()
 		}.fold(
 			onSuccess = { notifyRetrieveFinished() },
 			onFailure = { error -> notifyRetrieveFinished(error as? Exception) }
