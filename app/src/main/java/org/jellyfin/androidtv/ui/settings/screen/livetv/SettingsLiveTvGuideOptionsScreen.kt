@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.preference.LiveTvPreferences
+import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.preference.constant.LiveTvChannelOrder
 import org.jellyfin.androidtv.ui.base.Text
 import org.jellyfin.androidtv.ui.base.form.Checkbox
@@ -24,6 +25,7 @@ import org.koin.compose.koinInject
 fun SettingsLiveTvGuideOptionsScreen() {
 	val router = LocalRouter.current
 	val liveTvPreferences = koinInject<LiveTvPreferences>()
+	val userPreferences = koinInject<UserPreferences>()
 
 	val indicators = listOf(
 		rememberPreference(liveTvPreferences, LiveTvPreferences.showHDIndicator) to stringResource(R.string.lbl_hd_programs),
@@ -71,6 +73,43 @@ fun SettingsLiveTvGuideOptionsScreen() {
 				trailingContent = { Checkbox(checked = colorCodeGuide) },
 				onClick = { colorCodeGuide = !colorCodeGuide },
 				modifier = Modifier.focusKey("color_code_guide")
+			)
+		}
+
+		item { ListSection(headingContent = { Text(stringResource(R.string.lbl_live_tv_zapping)) }) }
+
+		item {
+			var zapWithDpad by rememberPreference(userPreferences, UserPreferences.liveTvZapWithDpad)
+
+			ListButton(
+				headingContent = { Text(stringResource(R.string.lbl_zap_with_dpad)) },
+				captionContent = { Text(stringResource(R.string.lbl_zap_with_dpad_description)) },
+				trailingContent = { Checkbox(checked = zapWithDpad) },
+				onClick = { zapWithDpad = !zapWithDpad },
+				modifier = Modifier.focusKey("zap_with_dpad")
+			)
+		}
+
+		item {
+			var zapWithSeekKeys by rememberPreference(userPreferences, UserPreferences.liveTvZapWithSeekKeys)
+
+			ListButton(
+				headingContent = { Text(stringResource(R.string.lbl_zap_with_seek_keys)) },
+				captionContent = { Text(stringResource(R.string.lbl_zap_with_seek_keys_description)) },
+				trailingContent = { Checkbox(checked = zapWithSeekKeys) },
+				onClick = { zapWithSeekKeys = !zapWithSeekKeys },
+				modifier = Modifier.focusKey("zap_with_seek_keys")
+			)
+		}
+
+		item {
+			var zapFavoritesOnly by rememberPreference(userPreferences, UserPreferences.liveTvZapFavoritesOnly)
+
+			ListButton(
+				headingContent = { Text(stringResource(R.string.lbl_zap_favorites_only)) },
+				trailingContent = { Checkbox(checked = zapFavoritesOnly) },
+				onClick = { zapFavoritesOnly = !zapFavoritesOnly },
+				modifier = Modifier.focusKey("zap_favorites_only")
 			)
 		}
 

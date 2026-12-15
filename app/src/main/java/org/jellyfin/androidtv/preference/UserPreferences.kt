@@ -185,6 +185,21 @@ class UserPreferences(context: Context) : SharedPreferenceStore(
 		 */
 		var liveTvDirectPlayEnabled = booleanPreference("pref_live_direct", true)
 
+		/**
+		 * Switch channels with the D-pad up/down keys during Live TV playback
+		 */
+		var liveTvZapWithDpad = booleanPreference("pref_live_zap_dpad", false)
+
+		/**
+		 * Switch channels with the rewind/fast-forward keys during Live TV playback
+		 */
+		var liveTvZapWithSeekKeys = booleanPreference("pref_live_zap_seek", false)
+
+		/**
+		 * Only switch between favorite channels with the zap keys
+		 */
+		var liveTvZapFavoritesOnly = booleanPreference("pref_live_zap_favorites", false)
+
 		/* Developer options */
 		/**
 		 * Show additional debug information

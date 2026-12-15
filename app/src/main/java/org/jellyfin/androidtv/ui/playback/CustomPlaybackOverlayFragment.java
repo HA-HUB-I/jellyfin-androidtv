@@ -58,6 +58,7 @@ import org.jellyfin.androidtv.ui.livetv.LiveTvGuide;
 import org.jellyfin.androidtv.ui.livetv.LiveTvGuideFragment;
 import org.jellyfin.androidtv.ui.livetv.LiveTvGuideFragmentHelperKt;
 import org.jellyfin.androidtv.ui.livetv.TvManager;
+import org.jellyfin.androidtv.preference.UserPreferences;
 import org.jellyfin.androidtv.ui.navigation.Destinations;
 import org.jellyfin.androidtv.ui.navigation.NavigationRepository;
 import org.jellyfin.androidtv.ui.playback.overlay.LeanbackOverlayFragment;
@@ -137,6 +138,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
     private final Lazy<NavigationRepository> navigationRepository = inject(NavigationRepository.class);
     private final Lazy<BackgroundService> backgroundService = inject(BackgroundService.class);
     private final Lazy<ImageHelper> imageHelper = inject(ImageHelper.class);
+    private final Lazy<UserPreferences> userPreferences = inject(UserPreferences.class);
 
     private final PlaybackOverlayFragmentHelper helper = new PlaybackOverlayFragmentHelper(this);
 
@@ -442,6 +444,26 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
             if (binding == null) return;
             binding.channelNumberEntry.setText(text);
             binding.channelNumberEntry.setVisibility(text == null ? View.GONE : View.VISIBLE);
+        }
+
+        @Override
+        public boolean isControlsVisible() {
+            return leanbackOverlayFragment != null && leanbackOverlayFragment.isControlsOverlayVisible();
+        }
+
+        @Override
+        public boolean isZapWithDpad() {
+            return userPreferences.getValue().get(UserPreferences.Companion.getLiveTvZapWithDpad());
+        }
+
+        @Override
+        public boolean isZapWithSeekKeys() {
+            return userPreferences.getValue().get(UserPreferences.Companion.getLiveTvZapWithSeekKeys());
+        }
+
+        @Override
+        public boolean isZapFavoritesOnly() {
+            return userPreferences.getValue().get(UserPreferences.Companion.getLiveTvZapFavoritesOnly());
         }
 
         @Override

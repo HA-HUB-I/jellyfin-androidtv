@@ -38,11 +38,16 @@ class LiveTvKeyHandler(
 		fun showGuide()
 		fun hideGuide()
 		fun showOverlayText(text: String?)
+		fun isControlsVisible(): Boolean
+		fun isZapWithDpad(): Boolean
+		fun isZapWithSeekKeys(): Boolean
+		fun isZapFavoritesOnly(): Boolean
 		fun showMessage(@StringRes message: Int)
 	}
 
 	private val handler = Handler(Looper.getMainLooper())
 	private var zapper: ChannelZapper? = null
+	private var zapperFavoritesOnly = false
 	private var loading = false
 	private val waiting = mutableListOf<(ChannelZapper) -> Unit>()
 
@@ -83,10 +88,22 @@ class LiveTvKeyHandler(
 				true
 			}
 
-			host.isGuideVisible() || host.isPopupVisible() -> false
+			host.isGuideVisible() -> {
+				// Favorites can be changed in the guide
+				if (zapperFavoritesOnly) zapper = null
+				false
+			}
+
+			host.isPopupVisible() -> false
 
 			keyCode == KeyEvent.KEYCODE_CHANNEL_UP || keyCode == KeyEvent.KEYCODE_PAGE_UP -> zap(event, 1)
 			keyCode == KeyEvent.KEYCODE_CHANNEL_DOWN || keyCode == KeyEvent.KEYCODE_PAGE_DOWN -> zap(event, -1)
+
+			// Optional zap keys, the overlay needs to be hidden to keep navigating in the controls
+			keyCode == KeyEvent.KEYCODE_DPAD_UP && host.isZapWithDpad() && !host.isControlsVisible() -> zap(event, 1)
+			keyCode == KeyEvent.KEYCODE_DPAD_DOWN && host.isZapWithDpad() && !host.isControlsVisible() -> zap(event, -1)
+			keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD && host.isZapWithSeekKeys() -> zap(event, 1)
+			keyCode == KeyEvent.KEYCODE_MEDIA_REWIND && host.isZapWithSeekKeys() -> zap(event, -1)
 			keyCode == KeyEvent.KEYCODE_LAST_CHANNEL -> {
 				if (event.repeatCount == 0) host.getLastChannelId()?.let { tune(it) }
 				true
@@ -218,8 +235,9 @@ class LiveTvKeyHandler(
 	}
 
 	private fun withZapper(action: (ChannelZapper) -> Unit) {
+		val favoritesOnly = host.isZapFavoritesOnly()
 		val current = zapper
-		if (current != null) return action(current)
+		if (current != null && zapperFavoritesOnly == favoritesOnly) return action(current)
 
 		waiting.add(action)
 		if (loading) return
@@ -228,13 +246,19 @@ class LiveTvKeyHandler(
 		scope.launch {
 			runCatching {
 				withContext(Dispatchers.IO) {
-					api.liveTvApi.getLiveTvChannels(
-						sortBy = setOf(ItemSortBy.SORT_NAME),
-					).content.items
+					val favorites = if (favoritesOnly) {
+						api.liveTvApi.getLiveTvChannels(isFavorite = true, sortBy = setOf(ItemSortBy.SORT_NAME)).content.items
+					} else {
+						emptyList()
+					}
+
+					// Use all channels when there are no favorites
+					favorites.ifEmpty { api.liveTvApi.getLiveTvChannels(sortBy = setOf(ItemSortBy.SORT_NAME)).content.items }
 				}
 			}.onSuccess { channels ->
 				val loaded = ChannelZapper(channels)
 				zapper = loaded
+				zapperFavoritesOnly = favoritesOnly
 				waiting.toList().forEach { it(loaded) }
 			}.onFailure { error ->
 				if (error is CancellationException) throw error

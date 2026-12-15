@@ -277,6 +277,12 @@
     <string name="lbl_live_broadcasts">Live broadcasts</string>
     <string name="lbl_hd_programs">HD Programs</string>
     <string name="lbl_colored_backgrounds">Color coded backgrounds</string>
+    <string name="lbl_live_tv_zapping">Channel zapping</string>
+    <string name="lbl_zap_with_dpad">Switch channels with up/down</string>
+    <string name="lbl_zap_with_dpad_description">Up for the next channel and down for the previous channel while the controls are hidden</string>
+    <string name="lbl_zap_with_seek_keys">Switch channels with fast-forward/rewind</string>
+    <string name="lbl_zap_with_seek_keys_description">Fast-forward for the next channel and rewind for the previous channel</string>
+    <string name="lbl_zap_favorites_only">Only zap between favorite channels</string>
     <string name="lbl_start_favorites">Place favorites at beginning</string>
     <string name="lbl_image_type">Image type</string>
     <string name="lbl_image_size">Image size</string>
