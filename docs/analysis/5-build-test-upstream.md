@@ -87,8 +87,7 @@ Create a keystore once, OUTSIDE the repo, never commit it:
 ```powershell
 keytool -genkeypair -v -keystore <keys-dir>\jf-local.jks -alias jflocal -keyalg RSA -keysize 4096 -validity 10000
 ```
-Put in `$env:USERPROFILE\.gradle\gradle.properties` (not the repo): `keystore.file=D:/Android/keys/jf-local.jks`,
-`keystore.password=...`, `signing.key.alias=jflocal`, `signing.key.password=...`. Then:
+Set these four Gradle properties in your user-level `gradle.properties` (never in the repo): `keystore.file` (path of the key file), `keystore.password`, `signing.key.alias` and `signing.key.password`. Then:
 
 ```powershell
 .\gradlew.bat assembleRelease "-Pjellyfin.version=0.20.2-local.1"
