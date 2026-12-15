@@ -70,7 +70,7 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
     public static final int NORMAL_HOURS = 9;
     public static final int FILTERED_HOURS = 4;
     /** Rows that are attached before the guide is shown, the remaining rows of the page follow while it is visible. */
-    private static final int FIRST_SCREEN_ROWS = 15;
+    private static final int FIRST_SCREEN_ROWS = 10;
     /** Rows below the focused channel that are attached before the guide is shown. */
     private static final int ROWS_BELOW_FOCUS = 6;
 
