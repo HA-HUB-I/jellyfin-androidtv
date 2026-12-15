@@ -12,6 +12,7 @@ import org.jellyfin.androidtv.data.repository.ItemMutationRepository
 import org.jellyfin.androidtv.preference.LiveTvPreferences
 import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.preference.constant.LiveTvChannelOrder
+import org.jellyfin.androidtv.ui.livetv.GuideTiming
 import org.jellyfin.androidtv.ui.livetv.orderChannelsForPanel
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.liveTvApi
@@ -82,6 +83,7 @@ class ChannelPanelController(
 
 	fun open() {
 		if (isVisible) return
+		GuideTiming.restart("channel panel opened")
 		host.hideControls()
 		previousFocus = view.rootView?.findFocus()
 
@@ -113,6 +115,7 @@ class ChannelPanelController(
 		if (loadJob?.isActive == true) return
 		view.state.value = view.state.value.copy(loading = true)
 
+		val requestStart = GuideTiming.now()
 		loadJob = scope.launch {
 			runCatching {
 				val order = LiveTvChannelOrder.fromString(liveTvPreferences[LiveTvPreferences.channelOrder])
@@ -123,6 +126,7 @@ class ChannelPanelController(
 					orderChannelsForPanel(channels, order, favoritesFirst)
 				}
 			}.onSuccess { channels ->
+				GuideTiming.log("channel panel channels loaded", requestStart, "count=${channels.size}")
 				view.state.value = view.state.value.copy(channels = channels, loading = false)
 			}.onFailure { error ->
 				if (error is CancellationException) throw error

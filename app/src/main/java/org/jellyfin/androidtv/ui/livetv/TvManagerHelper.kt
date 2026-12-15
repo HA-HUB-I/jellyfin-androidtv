@@ -123,8 +123,9 @@ fun getPrograms(
 		// Channel ids are sent as query parameters, so a single request for hundreds of channels
 		// can exceed the maximum URL length accepted by the server or a reverse proxy.
 		val results = withContext(Dispatchers.IO) {
-			channelIds.toList().chunked(PROGRAMS_CHANNEL_CHUNK_SIZE).map { chunk ->
+			channelIds.toList().chunked(PROGRAMS_CHANNEL_CHUNK_SIZE).mapIndexed { index, chunk ->
 				async {
+					val chunkStart = GuideTiming.now()
 					runCatching {
 						api.liveTvApi.getLiveTvPrograms(
 							channelIds = chunk,
@@ -133,6 +134,8 @@ fun getPrograms(
 							maxStartDate = endTime,
 							minEndDate = startTime,
 						).content.items
+					}.also { result ->
+						GuideTiming.log("programs chunk ${index + 1} loaded", chunkStart, "channels=${chunk.size} programs=${result.getOrNull()?.size ?: "failed"}")
 					}
 				}
 			}.awaitAll()

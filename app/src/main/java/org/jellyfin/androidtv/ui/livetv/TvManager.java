@@ -104,7 +104,9 @@ public class TvManager {
     }
 
     public static void loadAllChannels(Fragment fragment, Function<Integer, Void> outerResponse) {
+        final long channelsStart = GuideTiming.now();
         TvManagerHelperKt.loadLiveTvChannels(fragment, channels -> {
+            GuideTiming.log("channels loaded", channelsStart, "count=" + (channels == null ? "failed" : channels.size()));
             if (channels != null) {
                 allChannels = new ArrayList<>(channels);
                 outerResponse.apply(fillChannelIds());
@@ -136,11 +138,15 @@ public class TvManager {
 
         endNdx = endNdx > channelIds.length ? channelIds.length : endNdx+1; //array copy range final ndx is exclusive
 
+        final long programsStart = GuideTiming.now();
         TvManagerHelperKt.getPrograms(fragment, Arrays.copyOfRange(channelIds, startNdx, endNdx), startTimeRounded, endTimeRounded, programs -> {
+            GuideTiming.log("programs loaded (total)", programsStart, "programs=" + (programs == null ? "failed" : programs.size()));
             programsLoadFailed = programs == null;
             if (programs != null) {
                 Timber.d("*** About to build dictionary");
+                final long dictStart = GuideTiming.now();
                 buildProgramsDict(programs, startTime);
+                GuideTiming.log("programs dictionary built", dictStart, "programs=" + programs.size());
                 Timber.d("*** Programs retrieval finished");
 
                 outerResponse.onResponse();
