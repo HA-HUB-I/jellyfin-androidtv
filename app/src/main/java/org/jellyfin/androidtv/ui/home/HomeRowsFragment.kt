@@ -121,6 +121,14 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 					rows.add(helper.loadOnNow())
 				}
 
+				HomeSectionType.LIVE_TV_FAVORITES -> if (currentUser.policy?.enableLiveTvAccess == true) {
+					rows.add(helper.loadFavoriteChannels())
+				}
+
+				HomeSectionType.LIVE_TV_RECENT -> if (currentUser.policy?.enableLiveTvAccess == true) {
+					rows.add(helper.loadRecentChannels())
+				}
+
 				HomeSectionType.NONE -> Unit
 			}
 
@@ -252,6 +260,7 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 			if (item is GridButton) {
 				when (item.id) {
 					LiveTvOption.LIVE_TV_GUIDE_OPTION_ID -> navigationRepository.navigate(Destinations.liveTvGuide)
+					LiveTvOption.LIVE_TV_CHANNELS_OPTION_ID -> navigationRepository.navigate(Destinations.liveTvChannels)
 					LiveTvOption.LIVE_TV_SCHEDULE_OPTION_ID -> navigationRepository.navigate(Destinations.liveTvSchedule)
 					LiveTvOption.LIVE_TV_RECORDINGS_OPTION_ID -> navigationRepository.navigate(Destinations.liveTvRecordings)
 					LiveTvOption.LIVE_TV_SERIES_OPTION_ID -> navigationRepository.navigate(Destinations.liveTvSeriesRecordings)

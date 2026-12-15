@@ -35,6 +35,8 @@ import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.MediaType
 import org.koin.compose.koinInject
+import java.time.Duration
+import java.time.LocalDateTime
 
 @Composable
 @Stable
@@ -147,6 +149,21 @@ private fun WatchIndicator(
 // Media types that need to show a user progress bar (based on playedPercentage in userData)
 private val progressMediaTypes = setOf(MediaType.VIDEO, MediaType.BOOK)
 
+private val programKinds = setOf(BaseItemKind.PROGRAM, BaseItemKind.LIVE_TV_PROGRAM, BaseItemKind.TV_PROGRAM)
+
+/**
+ * Progress (0-1) of a programme that is airing right now, or null when it is not airing or has no usable start/end date.
+ */
+private fun BaseItemDto.getAiringProgress(now: LocalDateTime = LocalDateTime.now()): Float? {
+	val start = startDate ?: return null
+	val end = endDate ?: return null
+	if (!end.isAfter(start) || now.isBefore(start) || !now.isBefore(end)) return null
+
+	val total = Duration.between(start, end).toMillis()
+	val elapsed = Duration.between(start, now).toMillis()
+	return (elapsed.toFloat() / total).coerceIn(0f, 1f)
+}
+
 @Composable
 private fun ProgressIndicator(
 	item: BaseItemDto,
@@ -158,6 +175,7 @@ private fun ProgressIndicator(
 
 	val playedPercentage = when {
 		playState == PlayState.PLAYING && currentQueueEntry?.baseItem?.id == item.id -> rememberPlayerProgress(playbackManager).value
+		item.type in programKinds -> item.getAiringProgress()
 		item.mediaType in progressMediaTypes -> item.userData?.playedPercentage?.toFloat()?.div(100f)?.coerceIn(0f, 1f)
 
 		else -> null

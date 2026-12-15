@@ -47,11 +47,13 @@ import org.jellyfin.androidtv.ui.itemhandling.BaseRowType
 import org.jellyfin.androidtv.ui.itemhandling.GridButtonBaseRowItem
 import org.jellyfin.androidtv.util.ImageHelper
 import org.jellyfin.androidtv.util.apiclient.JellyfinImage
+import org.jellyfin.androidtv.util.apiclient.JellyfinImageSource
 import org.jellyfin.androidtv.util.apiclient.getUrl
 import org.jellyfin.androidtv.util.getActivity
 import org.jellyfin.design.Tokens
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.ImageType as SdkImageType
 import org.koin.compose.koinInject
 
 class CardPresenter(
@@ -229,16 +231,25 @@ private fun BaseRowItem.getDisplayConfig(imageType: ImageType, uniformAspect: Bo
 		iconRes = R.drawable.ic_tv,
 	)
 
-	BaseRowType.LiveTvProgram -> BaseRowItemDisplayConfig(
-		aspectRatio = when (imageType) {
-			ImageType.BANNER -> ImageHelper.ASPECT_RATIO_BANNER.toFloat()
-			ImageType.THUMB -> ImageHelper.ASPECT_RATIO_16_9.toFloat()
-			else -> baseItem?.primaryImageAspectRatio?.toFloat() ?: ImageHelper.ASPECT_RATIO_7_9.toFloat()
-		},
-		image = getImage(imageType),
-		iconRes = R.drawable.ic_tv,
-		overrideShowInfo = true,
-	)
+	BaseRowType.LiveTvProgram -> {
+		val image = getImage(imageType)
+		val primaryAspectRatio = baseItem?.primaryImageAspectRatio?.toFloat()
+		val isPortraitPoster = image?.type == SdkImageType.PRIMARY && image.source == JellyfinImageSource.ITEM &&
+			primaryAspectRatio != null && primaryAspectRatio < 1f
+
+		BaseRowItemDisplayConfig(
+			// Programme images are landscape (thumb, logo on a neutral background), only real posters stay portrait
+			aspectRatio = when {
+				imageType == ImageType.BANNER -> ImageHelper.ASPECT_RATIO_BANNER.toFloat()
+				isPortraitPoster -> primaryAspectRatio ?: ImageHelper.ASPECT_RATIO_16_9.toFloat()
+				else -> ImageHelper.ASPECT_RATIO_16_9.toFloat()
+			},
+			image = image,
+			iconRes = R.drawable.ic_tv,
+			overrideShowInfo = true,
+			scaleType = if (image?.source == JellyfinImageSource.CHANNEL) ImageView.ScaleType.FIT_CENTER else null,
+		)
+	}
 
 	BaseRowType.LiveTvRecording -> BaseRowItemDisplayConfig(
 		aspectRatio = when (imageType) {

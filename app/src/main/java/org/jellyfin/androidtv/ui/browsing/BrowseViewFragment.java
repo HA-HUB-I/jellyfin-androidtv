@@ -178,8 +178,13 @@ public class BrowseViewFragment extends EnhancedBrowseFragment {
                 break;
 
             default:
+                boolean isChannelsView = getArguments().getBoolean(Extras.IsLiveTvChannels, false);
                 boolean isRecordingsView = getArguments().getBoolean(Extras.IsLiveTvSeriesRecordings, false);
-                if (isRecordingsView) {
+                if (isChannelsView) {
+                    mRows.add(new BrowseRowDef(getString(R.string.lbl_favorite_channels), BrowsingUtils.createLiveTVChannelsRequest(true)));
+                    mRows.add(new BrowseRowDef(getString(R.string.lbl_other_channels), BrowsingUtils.createLiveTVChannelsRequest(false)));
+                    rowLoader.loadRows(mRows);
+                } else if (isRecordingsView) {
                     mRows.add(new BrowseRowDef(getString(R.string.lbl_series_recordings), GetSeriesTimersRequest.INSTANCE));
                     rowLoader.loadRows(mRows);
                 }

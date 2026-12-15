@@ -3,6 +3,7 @@ package org.jellyfin.androidtv.ui.itemhandling
 import android.content.Context
 import org.jellyfin.androidtv.util.apiclient.JellyfinImage
 import org.jellyfin.androidtv.util.apiclient.albumPrimaryImage
+import org.jellyfin.androidtv.util.apiclient.channelPrimaryImage
 import org.jellyfin.androidtv.util.apiclient.itemImages
 import org.jellyfin.androidtv.util.apiclient.parentImages
 import org.jellyfin.androidtv.util.apiclient.seriesPrimaryImage
@@ -122,16 +123,24 @@ open class BaseItemDtoBaseRowItem @JvmOverloads constructor(
 			baseItem?.type == BaseItemKind.USER_VIEW -> baseItem.itemImages[ImageType.PRIMARY]
 				?: baseItem.parentImages[ImageType.PRIMARY]
 
-			baseItem?.type == BaseItemKind.PROGRAM -> baseItem.itemImages[ImageType.THUMB]
+			baseItem?.type in programKinds -> baseItem?.itemImages?.get(ImageType.THUMB)
 			baseItem?.type == BaseItemKind.AUDIO -> baseItem.albumPrimaryImage
 			else -> null
 		} ?: baseItem?.itemImages[ImageType.PRIMARY]
+			// Programmes without artwork use the channel logo, channels without a logo use their thumb
+			?: baseItem?.takeIf { it.type in programKinds }?.channelPrimaryImage
+			?: baseItem?.takeIf { it.type in channelKinds }?.itemImages?.get(ImageType.THUMB)
 
 		return when (imageType) {
 			BaseRowImageType.BANNER -> baseItem?.itemImages[ImageType.BANNER] ?: primaryImage
 			BaseRowImageType.THUMB -> baseItem?.itemImages[ImageType.THUMB] ?: primaryImage
 			else -> primaryImage
 		}
+	}
+
+	private companion object {
+		val programKinds = setOf(BaseItemKind.PROGRAM, BaseItemKind.LIVE_TV_PROGRAM, BaseItemKind.TV_PROGRAM)
+		val channelKinds = setOf(BaseItemKind.TV_CHANNEL, BaseItemKind.LIVE_TV_CHANNEL)
 	}
 
 	override fun equals(other: Any?): Boolean {
