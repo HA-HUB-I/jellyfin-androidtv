@@ -553,7 +553,14 @@ public class PlaybackController implements PlaybackControllerNotifiable {
 
     private void playInternal(final BaseItemDto item, final Long position, final VideoOptions internalOptions) {
         if (isLiveTv) {
-            updateTvProgramInfo();
+            // Reuse the program of the channel when it is known and still running, saves a request per channel switch
+            final BaseItemDto knownProgram = item.getCurrentProgram();
+            if (knownProgram != null && knownProgram.getStartDate() != null && knownProgram.getEndDate() != null
+                    && knownProgram.getEndDate().isAfter(LocalDateTime.now())) {
+                applyTvProgram(knownProgram);
+            } else {
+                updateTvProgramInfo();
+            }
             TvManager.setLastLiveTvChannel(item.getId());
             //internal/exo player
             Timber.i("Using internal player for Live TV");
@@ -1087,14 +1094,16 @@ public class PlaybackController implements PlaybackControllerNotifiable {
         if (channel.getType() == BaseItemKind.TV_CHANNEL) {
             PlaybackControllerHelperKt.getLiveTvChannel(this, channel.getId(), updatedChannel -> {
                 BaseItemDto program = updatedChannel.getCurrentProgram();
-                if (program != null) {
-                    mCurrentProgramEnd = program.getEndDate();
-                    mCurrentProgramStart = program.getStartDate();
-                    if (mFragment != null) mFragment.updateDisplay();
-                }
+                if (program != null) applyTvProgram(program);
                 return null;
             });
         }
+    }
+
+    private void applyTvProgram(@NonNull BaseItemDto program) {
+        mCurrentProgramEnd = program.getEndDate();
+        mCurrentProgramStart = program.getStartDate();
+        if (mFragment != null) mFragment.updateDisplay();
     }
 
     private long getRealTimeProgress() {

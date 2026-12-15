@@ -6,6 +6,7 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jellyfin.androidtv.R
@@ -63,11 +64,15 @@ fun CustomPlaybackOverlayFragment.refreshSelectedProgram() {
 	}
 }
 
+private var playChannelJob: Job? = null
+
 fun CustomPlaybackOverlayFragment.playChannel(id: UUID) {
 	val api by inject<ApiClient>()
 	val playbackControllerContainer by inject<PlaybackControllerContainer>()
 
-	viewLifecycleOwnerLiveData.value?.lifecycleScope?.launch {
+	// Only the latest request may start playback
+	playChannelJob?.cancel()
+	playChannelJob = viewLifecycleOwnerLiveData.value?.lifecycleScope?.launch {
 		runCatching {
 			withContext(Dispatchers.IO) {
 				val channel = api.liveTvApi.getChannel(id).content
