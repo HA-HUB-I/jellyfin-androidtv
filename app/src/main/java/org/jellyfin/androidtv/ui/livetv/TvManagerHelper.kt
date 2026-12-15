@@ -100,25 +100,35 @@ fun loadLiveTvChannels(
 	val liveTvPreferences by fragment.inject<LiveTvPreferences>()
 	val api by fragment.inject<ApiClient>()
 
+	val launchedAt = GuideTiming.now()
 	fragment.viewLifecycleOwner.lifecycleScope.launch {
+		GuideTiming.log("channels coroutine started", launchedAt)
 		val channelOrder = LiveTvChannelOrder.fromString(liveTvPreferences[LiveTvPreferences.channelOrder])
 		val favsAtTop = liveTvPreferences[LiveTvPreferences.favsAtTop]
 		val sortDatePlayed = channelOrder == LiveTvChannelOrder.LAST_PLAYED
 
 		runCatching {
 			withContext(Dispatchers.IO) {
+				val requestStart = GuideTiming.now()
 				val channels = api.liveTvApi.getLiveTvChannels(
-					addCurrentProgram = true,
+					addCurrentProgram = addCurrentProgram,
 					enableFavoriteSorting = favsAtTop,
 					sortBy = if (sortDatePlayed) setOf(ItemSortBy.DATE_PLAYED) else setOf(ItemSortBy.SORT_NAME),
 					sortOrder = if (sortDatePlayed) SortOrder.DESCENDING else SortOrder.ASCENDING,
 				).content.items
+				GuideTiming.log("channels request and parse", requestStart, "count=${channels.size} addCurrentProgram=$addCurrentProgram")
 
 				// Number and name orders are applied here because the server sort name is only an approximation
-				if (sortDatePlayed) channels else channels.sortedByChannelOrder(channelOrder, favsAtTop)
+				val sortStart = GuideTiming.now()
+				val ordered = if (sortDatePlayed) channels else channels.sortedByChannelOrder(channelOrder, favsAtTop)
+				GuideTiming.log("channels sorted", sortStart, "count=${ordered.size}")
+				ordered
 			}
 		}.fold(
-			onSuccess = { channels -> callback(channels) },
+			onSuccess = { channels ->
+				GuideTiming.log("channels back on main thread")
+				callback(channels)
+			},
 			onFailure = { error ->
 				if (error is CancellationException) throw error
 				callback(null)
