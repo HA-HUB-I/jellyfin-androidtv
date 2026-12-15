@@ -200,6 +200,11 @@ class UserPreferences(context: Context) : SharedPreferenceStore(
 		 */
 		var liveTvZapFavoritesOnly = booleanPreference("pref_live_zap_favorites", false)
 
+		/**
+		 * Show the channel, current and next programme for a few seconds after switching channels
+		 */
+		var liveTvZapShowInfo = booleanPreference("pref_live_zap_info", true)
+
 		/* Developer options */
 		/**
 		 * Show additional debug information
