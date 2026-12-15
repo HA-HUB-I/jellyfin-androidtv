@@ -562,6 +562,7 @@ public class PlaybackController implements PlaybackControllerNotifiable {
                 updateTvProgramInfo();
             }
             TvManager.setLastLiveTvChannel(item.getId());
+            if (mFragment != null && playbackRetries == 0) mFragment.showChannelInfoOnStart(item);
             //internal/exo player
             Timber.i("Using internal player for Live TV");
             playbackManager.getValue().getVideoStreamInfo(mFragment, internalOptions, position * 10000, new Response<StreamInfo>(mFragment.getLifecycle()) {

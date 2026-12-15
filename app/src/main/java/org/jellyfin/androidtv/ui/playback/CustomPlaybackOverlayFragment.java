@@ -787,6 +787,17 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         binding.channelBanner.show(api.getValue(), LifecycleOwnerKt.getLifecycleScope(getViewLifecycleOwner()), channel);
     }
 
+    /**
+     * Show the channel info banner when a Live TV channel starts playing, for example from the home screen,
+     * the guide or the channel list. Does nothing when the banner already shows this channel.
+     */
+    public void showChannelInfoOnStart(@NonNull BaseItemDto channel) {
+        if (!userPreferences.getValue().get(UserPreferences.Companion.getLiveTvZapShowInfo())) return;
+        if (binding != null && channel.getId().equals(binding.channelBanner.getChannelId())) return;
+
+        showChannelInfo(channel);
+    }
+
     public void switchChannel(UUID id, boolean hideGuide) {
         if (id == null) return;
 
