@@ -24,7 +24,9 @@ import java.util.UUID
 
 /**
  * Shows a list of channels with the programme that is on now at the side of the screen while watching Live TV.
- * It is opened with OK or D-pad right when the playback controls are hidden. The channels are loaded in a single
+ * It is opened with D-pad right or down when the playback controls are hidden (OK shows the standard playback
+ * controls). The optional zap with up/down preference is handled before this class and takes precedence over
+ * opening the list with down. The channels are loaded in a single
  * request when the list opens and kept for the rest of the playback session.
  */
 class ChannelPanelController(
@@ -64,7 +66,7 @@ class ChannelPanelController(
 		view.onClose = { close() }
 	}
 
-	/** Opens the list for OK and D-pad right key presses. Returns true when the key was handled. */
+	/** Opens the list for D-pad right and down key presses. Returns true when the key was handled. */
 	fun handleKey(event: KeyEvent): Boolean {
 		if (event.action != KeyEvent.ACTION_DOWN) return false
 		if (!isOpenKey(event.keyCode)) return false
@@ -76,10 +78,8 @@ class ChannelPanelController(
 		return true
 	}
 
-	private fun isOpenKey(keyCode: Int) = keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
-		keyCode == KeyEvent.KEYCODE_ENTER ||
-		keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER ||
-		keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+	private fun isOpenKey(keyCode: Int) = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
+		keyCode == KeyEvent.KEYCODE_DPAD_DOWN
 
 	fun open() {
 		if (isVisible) return
