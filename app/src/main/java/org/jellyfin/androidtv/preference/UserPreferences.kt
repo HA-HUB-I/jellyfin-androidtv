@@ -200,6 +200,11 @@ class UserPreferences(context: Context) : SharedPreferenceStore(
 		 */
 		var liveTvZapFavoritesOnly = booleanPreference("pref_live_zap_favorites", false)
 
+		/**
+		 * Open the channel list with the OK and D-pad right keys during Live TV playback
+		 */
+		var liveTvChannelPanel = booleanPreference("pref_live_channel_panel", true)
+
 		/* Developer options */
 		/**
 		 * Show additional debug information

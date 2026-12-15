@@ -284,6 +284,12 @@
     <string name="lbl_zap_with_seek_keys">Switch channels with fast-forward/rewind</string>
     <string name="lbl_zap_with_seek_keys_description">Fast-forward for the next channel and rewind for the previous channel</string>
     <string name="lbl_zap_favorites_only">Only zap between favorite channels</string>
+    <string name="lbl_channel_list">Channel list</string>
+    <string name="lbl_channel_list_open">Open channel list with OK / right</string>
+    <string name="lbl_channel_list_open_description">Show a list of channels with what is on now while watching Live TV. Use up, left or play/pause for the playback controls</string>
+    <string name="lbl_channel_list_all">All</string>
+    <string name="lbl_channel_list_recent">Recent</string>
+    <string name="lbl_channel_list_empty">No channels</string>
     <string name="lbl_start_favorites">Place favorites at beginning</string>
     <string name="lbl_image_type">Image type</string>
     <string name="lbl_image_size">Image size</string>
