@@ -36,6 +36,7 @@ import androidx.leanback.widget.Presenter;
 import androidx.leanback.widget.Row;
 import androidx.leanback.widget.RowPresenter;
 import androidx.lifecycle.Lifecycle;
+import androidx.lifecycle.LifecycleOwnerKt;
 
 import org.jellyfin.androidtv.R;
 import org.jellyfin.androidtv.constant.CustomMessage;
@@ -126,6 +127,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
     private boolean navigating = false;
 
     protected LeanbackOverlayFragment leanbackOverlayFragment;
+    private LiveTvKeyHandler liveTvKeyHandler;
 
     private final Lazy<org.jellyfin.sdk.api.client.ApiClient> api = inject(org.jellyfin.sdk.api.client.ApiClient.class);
     private final Lazy<MediaManager> mediaManager = inject(MediaManager.class);
@@ -218,6 +220,8 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
             return;
         }
 
+        liveTvKeyHandler = new LiveTvKeyHandler(api.getValue(), LifecycleOwnerKt.getLifecycleScope(getViewLifecycleOwner()), liveTvKeyHost);
+
         PlaybackController playbackController = playbackControllerContainer.getValue().getPlaybackController();
 
         if (playbackController != null) {
@@ -229,6 +233,8 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
     public void onDestroyView() {
         super.onDestroyView();
 
+        if (liveTvKeyHandler != null) liveTvKeyHandler.release();
+        liveTvKeyHandler = null;
         binding = null;
         // To fix race condition in hide timer
         mIsVisible = false;
@@ -386,6 +392,59 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         }
     };
 
+    private final LiveTvKeyHandler.Host liveTvKeyHost = new LiveTvKeyHandler.Host() {
+        @Override
+        public boolean isLiveTvPlaying() {
+            PlaybackController controller = playbackControllerContainer.getValue().getPlaybackController();
+            return controller != null && controller.isLiveTv() && binding != null;
+        }
+
+        @Override
+        public boolean isGuideVisible() {
+            return mGuideVisible;
+        }
+
+        @Override
+        public boolean isPopupVisible() {
+            return mPopupPanelVisible;
+        }
+
+        @Nullable
+        @Override
+        public UUID getCurrentChannelId() {
+            BaseItemDto item = playbackControllerContainer.getValue().getPlaybackController().getCurrentlyPlayingItem();
+            return item == null ? null : item.getId();
+        }
+
+        @Nullable
+        @Override
+        public UUID getLastChannelId() {
+            return TvManager.getPrevLiveTvChannel();
+        }
+
+        @Override
+        public void switchChannel(@NonNull UUID id) {
+            CustomPlaybackOverlayFragment.this.switchChannel(id, false);
+        }
+
+        @Override
+        public void showGuide() {
+            CustomPlaybackOverlayFragment.this.showGuide();
+        }
+
+        @Override
+        public void hideGuide() {
+            CustomPlaybackOverlayFragment.this.hideGuide();
+        }
+
+        @Override
+        public void showOverlayText(@Nullable String text) {
+            if (binding == null) return;
+            binding.channelNumberEntry.setText(text);
+            binding.channelNumberEntry.setVisibility(text == null ? View.GONE : View.VISIBLE);
+        }
+    };
+
     private OnBackPressedCallback backPressedCallback = new OnBackPressedCallback(true) {
         @Override
         public void handleOnBackPressed() {
@@ -406,6 +465,8 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
 
     @Override
     public boolean onKey(View v, int keyCode, KeyEvent event) {
+        if (liveTvKeyHandler != null && liveTvKeyHandler.handle(event)) return true;
+
         if (event.isLongPress()) {
             if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
                 if (mSelectedProgramView instanceof ProgramGridCell)
@@ -474,6 +535,8 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
     private View.OnKeyListener keyListener = new View.OnKeyListener() {
         @Override
         public boolean onKey(View v, int keyCode, KeyEvent event) {
+            if (liveTvKeyHandler != null && liveTvKeyHandler.handle(event)) return true;
+
             if (event.getAction() == KeyEvent.ACTION_DOWN) {
                 if (!mGuideVisible)
                     leanbackOverlayFragment.setShouldShowOverlay(true);
@@ -768,7 +831,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         binding.skipOverlay.setSkipUiEnabled(!mIsVisible && !mGuideVisible && !mPopupPanelVisible);
     }
 
-    private void hideGuide() {
+    public void hideGuide() {
         tvGuideBinding.getRoot().setVisibility(View.GONE);
         playbackControllerContainer.getValue().getPlaybackController().mVideoManager.setVideoFullSize(true);
         mGuideVisible = false;
