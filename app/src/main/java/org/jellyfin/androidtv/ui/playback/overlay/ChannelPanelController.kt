@@ -1,0 +1,150 @@
+package org.jellyfin.androidtv.ui.playback.overlay
+
+import android.view.KeyEvent
+import android.view.View
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.jellyfin.androidtv.data.repository.ItemMutationRepository
+import org.jellyfin.androidtv.preference.LiveTvPreferences
+import org.jellyfin.androidtv.preference.UserPreferences
+import org.jellyfin.androidtv.preference.constant.LiveTvChannelOrder
+import org.jellyfin.androidtv.ui.livetv.orderChannelsForPanel
+import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.extensions.liveTvApi
+import org.jellyfin.sdk.model.api.BaseItemDto
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
+import timber.log.Timber
+import java.util.UUID
+
+/**
+ * Shows a list of channels with the programme that is on now at the side of the screen while watching Live TV.
+ * It is opened with OK or D-pad right when the playback controls are hidden. The channels are loaded in a single
+ * request when the list opens and kept for the rest of the playback session.
+ */
+class ChannelPanelController(
+	private val view: ChannelPanelView,
+	private val scope: CoroutineScope,
+	private val host: Host,
+) : KoinComponent {
+	interface Host {
+		fun isLiveTvPlaying(): Boolean
+
+		/** Whether the playback controls, the guide or a popup are visible */
+		fun isOverlayBusy(): Boolean
+		fun getCurrentChannelId(): UUID?
+		fun switchChannel(id: UUID)
+
+		/** Make sure the playback controls stay hidden */
+		fun hideControls()
+	}
+
+	private val api by inject<ApiClient>()
+	private val userPreferences by inject<UserPreferences>()
+	private val liveTvPreferences by inject<LiveTvPreferences>()
+	private val itemMutationRepository by inject<ItemMutationRepository>()
+
+	private var loadJob: Job? = null
+	private var previousFocus: View? = null
+
+	val isVisible get() = view.state.value.visible
+
+	init {
+		view.onSelect = { channel ->
+			val current = host.getCurrentChannelId()
+			close()
+			if (channel.id != current) host.switchChannel(channel.id)
+		}
+		view.onToggleFavorite = ::toggleFavorite
+		view.onClose = { close() }
+	}
+
+	/** Opens the list for OK and D-pad right key presses. Returns true when the key was handled. */
+	fun handleKey(event: KeyEvent): Boolean {
+		if (event.action != KeyEvent.ACTION_DOWN) return false
+		if (!isOpenKey(event.keyCode)) return false
+		if (!userPreferences[UserPreferences.liveTvChannelPanel]) return false
+		if (!host.isLiveTvPlaying() || host.isOverlayBusy()) return false
+
+		// Ignore key repeats, a long press should not open and then act in the list
+		if (event.repeatCount == 0) open()
+		return true
+	}
+
+	private fun isOpenKey(keyCode: Int) = keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
+		keyCode == KeyEvent.KEYCODE_ENTER ||
+		keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER ||
+		keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+
+	fun open() {
+		if (isVisible) return
+		host.hideControls()
+		previousFocus = view.rootView?.findFocus()
+
+		view.state.value = view.state.value.copy(
+			visible = true,
+			currentChannelId = host.getCurrentChannelId(),
+			openCount = view.state.value.openCount + 1,
+		)
+		view.visibility = View.VISIBLE
+		refresh()
+	}
+
+	/** Closes the list, returns false when it was not open. */
+	fun close(): Boolean {
+		if (!isVisible) return false
+		view.state.value = view.state.value.copy(visible = false)
+		view.visibility = View.GONE
+		previousFocus?.takeIf { it.isAttachedToWindow }?.requestFocus()
+		previousFocus = null
+		return true
+	}
+
+	fun release() {
+		loadJob?.cancel()
+		view.state.value = view.state.value.copy(visible = false)
+	}
+
+	private fun refresh() {
+		if (loadJob?.isActive == true) return
+		view.state.value = view.state.value.copy(loading = true)
+
+		loadJob = scope.launch {
+			runCatching {
+				val order = LiveTvChannelOrder.fromString(liveTvPreferences[LiveTvPreferences.channelOrder])
+				val favoritesFirst = liveTvPreferences[LiveTvPreferences.favsAtTop]
+
+				withContext(Dispatchers.IO) {
+					val channels = api.liveTvApi.getLiveTvChannels(addCurrentProgram = true).content.items
+					orderChannelsForPanel(channels, order, favoritesFirst)
+				}
+			}.onSuccess { channels ->
+				view.state.value = view.state.value.copy(channels = channels, loading = false)
+			}.onFailure { error ->
+				if (error is CancellationException) throw error
+				Timber.w(error, "Unable to load channels for the channel list")
+				view.state.value = view.state.value.copy(loading = false)
+			}
+		}
+	}
+
+	private fun toggleFavorite(channel: BaseItemDto) {
+		scope.launch {
+			runCatching {
+				itemMutationRepository.setFavorite(channel.id, !(channel.userData?.isFavorite ?: false))
+			}.onSuccess { userData ->
+				// The order is kept until the list opens again so rows do not jump below the focus
+				view.state.value = view.state.value.copy(
+					channels = view.state.value.channels.map { if (it.id == channel.id) it.copy(userData = userData) else it }
+				)
+			}.onFailure { error ->
+				if (error is CancellationException) throw error
+				Timber.w(error, "Unable to change favorite")
+			}
+		}
+	}
+}

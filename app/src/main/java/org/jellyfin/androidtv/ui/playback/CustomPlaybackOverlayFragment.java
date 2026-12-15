@@ -61,6 +61,7 @@ import org.jellyfin.androidtv.ui.livetv.TvManager;
 import org.jellyfin.androidtv.preference.UserPreferences;
 import org.jellyfin.androidtv.ui.navigation.Destinations;
 import org.jellyfin.androidtv.ui.navigation.NavigationRepository;
+import org.jellyfin.androidtv.ui.playback.overlay.ChannelPanelController;
 import org.jellyfin.androidtv.ui.playback.overlay.LeanbackOverlayFragment;
 import org.jellyfin.androidtv.ui.presentation.CardPresenter;
 import org.jellyfin.androidtv.ui.presentation.ChannelCardPresenter;
@@ -129,6 +130,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
 
     protected LeanbackOverlayFragment leanbackOverlayFragment;
     private LiveTvKeyHandler liveTvKeyHandler;
+    private ChannelPanelController channelPanel;
 
     private final Lazy<org.jellyfin.sdk.api.client.ApiClient> api = inject(org.jellyfin.sdk.api.client.ApiClient.class);
     private final Lazy<MediaManager> mediaManager = inject(MediaManager.class);
@@ -223,6 +225,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         }
 
         liveTvKeyHandler = new LiveTvKeyHandler(api.getValue(), LifecycleOwnerKt.getLifecycleScope(getViewLifecycleOwner()), liveTvKeyHost);
+        channelPanel = new ChannelPanelController(binding.channelPanel, LifecycleOwnerKt.getLifecycleScope(getViewLifecycleOwner()), channelPanelHost);
 
         PlaybackController playbackController = playbackControllerContainer.getValue().getPlaybackController();
 
@@ -237,6 +240,8 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
 
         if (liveTvKeyHandler != null) liveTvKeyHandler.release();
         liveTvKeyHandler = null;
+        if (channelPanel != null) channelPanel.release();
+        channelPanel = null;
         binding = null;
         // To fix race condition in hide timer
         mIsVisible = false;
@@ -485,9 +490,40 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         }
     };
 
+    private final ChannelPanelController.Host channelPanelHost = new ChannelPanelController.Host() {
+        @Override
+        public boolean isLiveTvPlaying() {
+            return liveTvKeyHost.isLiveTvPlaying();
+        }
+
+        @Override
+        public boolean isOverlayBusy() {
+            return mGuideVisible || mPopupPanelVisible || mIsVisible || liveTvKeyHost.isControlsVisible();
+        }
+
+        @Nullable
+        @Override
+        public UUID getCurrentChannelId() {
+            return liveTvKeyHost.getCurrentChannelId();
+        }
+
+        @Override
+        public void switchChannel(@NonNull UUID id) {
+            CustomPlaybackOverlayFragment.this.switchChannel(id, false);
+        }
+
+        @Override
+        public void hideControls() {
+            leanbackOverlayFragment.setShouldShowOverlay(false);
+            leanbackOverlayFragment.hideOverlay();
+        }
+    };
+
     private OnBackPressedCallback backPressedCallback = new OnBackPressedCallback(true) {
         @Override
         public void handleOnBackPressed() {
+            if (channelPanel != null && channelPanel.close()) return;
+
             if (liveTvKeyHandler != null && liveTvKeyHandler.cancelNumberEntry()) return;
 
             if (mPopupPanelVisible) {
@@ -580,6 +616,9 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
             if (liveTvKeyHandler != null && liveTvKeyHandler.handle(event)) return true;
 
             if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                // OK and right open the channel list while Live TV is playing without controls
+                if (channelPanel != null && channelPanel.handleKey(event)) return true;
+
                 if (!mGuideVisible)
                     leanbackOverlayFragment.setShouldShowOverlay(true);
                 else {

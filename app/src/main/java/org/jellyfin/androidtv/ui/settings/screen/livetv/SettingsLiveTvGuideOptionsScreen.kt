@@ -76,6 +76,20 @@ fun SettingsLiveTvGuideOptionsScreen() {
 			)
 		}
 
+		item { ListSection(headingContent = { Text(stringResource(R.string.lbl_channel_list)) }) }
+
+		item {
+			var channelPanel by rememberPreference(userPreferences, UserPreferences.liveTvChannelPanel)
+
+			ListButton(
+				headingContent = { Text(stringResource(R.string.lbl_channel_list_open)) },
+				captionContent = { Text(stringResource(R.string.lbl_channel_list_open_description)) },
+				trailingContent = { Checkbox(checked = channelPanel) },
+				onClick = { channelPanel = !channelPanel },
+				modifier = Modifier.focusKey("channel_panel")
+			)
+		}
+
 		item { ListSection(headingContent = { Text(stringResource(R.string.lbl_live_tv_zapping)) }) }
 
 		item {
