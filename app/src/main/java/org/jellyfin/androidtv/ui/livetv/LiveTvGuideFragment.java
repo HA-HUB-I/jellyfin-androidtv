@@ -17,7 +17,6 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
-import android.widget.RelativeLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -39,6 +38,7 @@ import org.jellyfin.androidtv.ui.LiveProgramDetailPopup;
 import org.jellyfin.androidtv.ui.ObservableHorizontalScrollView;
 import org.jellyfin.androidtv.ui.ObservableScrollView;
 import org.jellyfin.androidtv.ui.ProgramGridCell;
+import org.jellyfin.androidtv.ui.ProgramGridCellStyle;
 import org.jellyfin.androidtv.ui.ScrollViewListener;
 import org.jellyfin.androidtv.ui.playback.PlaybackLauncher;
 import org.jellyfin.androidtv.util.CoroutineUtils;
@@ -70,7 +70,7 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
     public static final int NORMAL_HOURS = 9;
     public static final int FILTERED_HOURS = 4;
     /** Rows that are attached before the guide is shown, the remaining rows of the page follow while it is visible. */
-    private static final int FIRST_SCREEN_ROWS = 15;
+    private static final int FIRST_SCREEN_ROWS = 10;
     /** Rows below the focused channel that are attached before the guide is shown. */
     private static final int ROWS_BELOW_FOCUS = 6;
 
@@ -92,7 +92,7 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
     BaseItemDto mSelectedProgram;
     final ProgramDetailCache mDetailCache = new ProgramDetailCache(64);
     Job mDetailJob;
-    RelativeLayout mSelectedProgramView;
+    View mSelectedProgramView;
 
     private List<BaseItemDto> mAllChannels;
     private UUID mFirstFocusChannelId;
@@ -521,6 +521,9 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
         @Override
         protected void onPreExecute() {
             Timber.d("*** Display programs pre-execute");
+            final long styleStart = GuideTiming.now();
+            mCellStyle = new ProgramGridCellStyle(requireContext());
+            GuideTiming.log("cell style created", styleStart);
             mChannels.removeAllViews();
             mProgramRows.removeAllViews();
 
@@ -615,7 +618,8 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
             }
             GuideTiming.log("rows built", rowsStart, "rows=" + displayedChannels
                     + " cells=" + cellCount + " buildMs=" + rowBuildMs
-                    + " avgRowMs=" + (displayedChannels == 0 ? 0 : rowBuildMs / displayedChannels));
+                    + " avgRowMs=" + (displayedChannels == 0 ? 0 : rowBuildMs / displayedChannels)
+                    + " avgCellMs=" + (cellCount == 0 ? 0 : String.format(java.util.Locale.US, "%.2f", (double) rowBuildMs / cellCount)));
             return null;
         }
 
@@ -684,6 +688,8 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
     }
 
     private int currentCellId = 0;
+    // Shared by the cells of the page that is being built, created on the UI thread before the rows are built
+    private ProgramGridCellStyle mCellStyle;
 
     private GuideChannelHeader getChannelHeader(Context context, org.jellyfin.sdk.model.api.BaseItemDto channel){
         return new GuideChannelHeader(context, this, channel);
@@ -706,7 +712,7 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
                         mCurrentGuideStart.plusMinutes(30l * (slot + 1))
                 );
 
-                ProgramGridCell cell = new ProgramGridCell(requireContext(), this, empty, false);
+                ProgramGridCell cell = new ProgramGridCell(requireContext(), this, empty, false, mCellStyle);
                 cell.setId(currentCellId++);
                 cell.setLayoutParams(new ViewGroup.LayoutParams(30 * guideRowWidthPerMinPx, guideRowHeightPx));
                 programRow.addView(cell);
@@ -738,7 +744,7 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
                         start
                 );
 
-                ProgramGridCell cell = new ProgramGridCell(requireContext(), this, empty, false);
+                ProgramGridCell cell = new ProgramGridCell(requireContext(), this, empty, false, mCellStyle);
                 cell.setId(currentCellId++);
                 cell.setLayoutParams(new ViewGroup.LayoutParams(((Long) ((start.toInstant(ZoneOffset.UTC).toEpochMilli() - prevEnd.toInstant(ZoneOffset.UTC).toEpochMilli()) / 60000)).intValue() * guideRowWidthPerMinPx, guideRowHeightPx));
                 if (prevEnd.equals(mCurrentGuideStart)) {
@@ -751,7 +757,7 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
             prevEnd = end;
             Long duration = (end.toInstant(ZoneOffset.UTC).toEpochMilli() - start.toInstant(ZoneOffset.UTC).toEpochMilli()) / 60000;
             if (duration > 0) {
-                ProgramGridCell program = new ProgramGridCell(requireContext(), this, item, false);
+                ProgramGridCell program = new ProgramGridCell(requireContext(), this, item, false, mCellStyle);
                 program.setId(currentCellId++);
                 program.setLayoutParams(new ViewGroup.LayoutParams(duration.intValue() * guideRowWidthPerMinPx, guideRowHeightPx));
                 if (start.equals(mCurrentGuideStart)) {
@@ -775,7 +781,7 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
                     mCurrentGuideEnd
             );
 
-            ProgramGridCell cell = new ProgramGridCell(requireContext(), this, empty, false);
+            ProgramGridCell cell = new ProgramGridCell(requireContext(), this, empty, false, mCellStyle);
             cell.setId(currentCellId++);
             cell.setLayoutParams(new ViewGroup.LayoutParams(((Long)((mCurrentGuideEnd.toInstant(ZoneOffset.UTC).toEpochMilli() - prevEnd.toInstant(ZoneOffset.UTC).toEpochMilli()) / 60000)).intValue() * guideRowWidthPerMinPx, guideRowHeightPx));
             cell.setLast();
@@ -842,7 +848,7 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
         }
     }
 
-    public void setSelectedProgram(RelativeLayout programView) {
+    public void setSelectedProgram(View programView) {
         mSelectedProgramView = programView;
         if (mSelectedProgramView instanceof ProgramGridCell) {
             mSelectedProgram = ((ProgramGridCell)mSelectedProgramView).getProgram();
