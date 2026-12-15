@@ -58,6 +58,8 @@ import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.ui.base.Text
 import org.jellyfin.androidtv.ui.composable.AsyncImage
 import org.jellyfin.androidtv.ui.livetv.ChannelListTab
+import org.jellyfin.androidtv.ui.livetv.availableTabs
+import org.jellyfin.androidtv.ui.livetv.resolveTab
 import org.jellyfin.androidtv.ui.livetv.filterChannelsForTab
 import org.jellyfin.androidtv.ui.livetv.initialChannelIndex
 import org.jellyfin.androidtv.ui.livetv.programProgress
@@ -74,8 +76,10 @@ data class ChannelPanelState(
 	val channels: List<BaseItemDto> = emptyList(),
 	val currentChannelId: UUID? = null,
 	val loading: Boolean = false,
-	/** Incremented every time the panel is opened to reset the tab, focus and auto hide timer */
+	/** Incremented every time the panel is opened to reset the focus and auto hide timer */
 	val openCount: Int = 0,
+	/** Last selected category, kept while the panel is closed and opened again during the playback session */
+	val tab: ChannelListTab = ChannelListTab.ALL,
 )
 
 private const val AUTO_HIDE_DELAY_MS = 10_000L
@@ -92,19 +96,24 @@ fun ChannelPanel(
 	state: ChannelPanelState,
 	onSelect: (BaseItemDto) -> Unit,
 	onToggleFavorite: (BaseItemDto) -> Unit,
+	onTabChange: (ChannelListTab) -> Unit,
 	onClose: () -> Unit,
 ) {
 	if (!state.visible) return
 
 	val imageHelper = koinInject<ImageHelper>()
-	var tab by remember(state.openCount) { mutableStateOf(ChannelListTab.ALL) }
+	val tabs = remember(state.channels) { availableTabs(state.channels) }
+	val tab = remember(state.channels, state.tab) { resolveTab(state.tab, state.channels) }
+	var returnToList by remember { mutableIntStateOf(0) }
+	val railRequester = remember { FocusRequester() }
 	var interactions by remember { mutableIntStateOf(0) }
 	var now by remember { mutableStateOf(LocalDateTime.now()) }
 	val listState = rememberLazyListState()
 	val focusRequester = remember { FocusRequester() }
 	val items = remember(state.channels, tab) { filterChannelsForTab(state.channels, tab) }
-	val initialId = remember(state.channels, state.currentChannelId) {
-		state.channels.getOrNull(initialChannelIndex(state.channels, state.currentChannelId))?.id
+	// Row that gets the focus when the list opens or the focus comes back from the categories
+	val initialId = remember(items, state.currentChannelId) {
+		items.getOrNull(initialChannelIndex(items, state.currentChannelId))?.id
 	}
 
 	// Auto hide when the remote is not used
@@ -121,11 +130,12 @@ fun ChannelPanel(
 		}
 	}
 
-	// Focus the playing channel when the list opens or the channels are loaded for the first time
-	LaunchedEffect(state.openCount, state.channels.isNotEmpty()) {
+	// Focus the playing channel when the list opens or the channels are loaded for the first time, the same happens
+	// when the focus returns from the category rail
+	LaunchedEffect(state.openCount, state.channels.isNotEmpty(), returnToList) {
 		now = LocalDateTime.now()
-		if (state.channels.isEmpty()) return@LaunchedEffect
-		val index = initialChannelIndex(state.channels, state.currentChannelId)
+		if (items.isEmpty()) return@LaunchedEffect
+		val index = initialChannelIndex(items, state.currentChannelId)
 		listState.scrollToItem((index - 2).coerceAtLeast(0))
 		repeat(3) {
 			withFrameNanos { }
@@ -145,12 +155,13 @@ fun ChannelPanel(
 		modifier = Modifier.fillMaxSize(),
 		contentAlignment = Alignment.CenterEnd,
 	) {
-		Column(
+		Row(
 			modifier = Modifier
 				.fillMaxHeight()
-				.fillMaxWidth(0.34f)
+				.fillMaxWidth(0.4f)
 				.background(PanelBackground)
 				.onPreviewKeyEvent { event ->
+					// Any key, also on the category rail, restarts the auto hide timer
 					interactions++
 					val key = event.key
 					when {
@@ -174,52 +185,55 @@ fun ChannelPanel(
 				}
 				.padding(top = 24.dp, bottom = 24.dp),
 		) {
-			Row(
+			Column(modifier = Modifier.weight(1f)) {
+				when {
+					items.isEmpty() -> Text(
+						text = stringResource(if (state.loading) R.string.lbl_loading_elipses else R.string.lbl_channel_list_empty),
+						color = SecondaryText,
+						fontSize = 16.sp,
+						modifier = Modifier.padding(16.dp),
+					)
+
+					else -> LazyColumn(
+						state = listState,
+						modifier = Modifier.fillMaxSize(),
+					) {
+						itemsIndexed(items, key = { _, channel -> channel.id }) { index, channel ->
+							ChannelRow(
+								channel = channel,
+								isCurrent = channel.id == state.currentChannelId,
+								now = now,
+								logoUrl = imageHelper.getPrimaryImageUrl(channel, height = 96),
+								isLast = index == items.lastIndex,
+								onClick = { onSelect(channel) },
+								onLongClick = { onToggleFavorite(channel) },
+								onClose = onClose,
+								onRight = { if (tabs.size > 1) runCatching { railRequester.requestFocus() } },
+								modifier = if (channel.id == initialId) Modifier.focusRequester(focusRequester) else Modifier,
+							)
+						}
+					}
+				}
+			}
+
+			// Vertical category rail on the right edge, up and down select a category and filter the list
+			Column(
 				modifier = Modifier
-					.fillMaxWidth()
-					.padding(horizontal = 16.dp, vertical = 8.dp),
-				horizontalArrangement = Arrangement.spacedBy(8.dp),
+					.fillMaxHeight()
+					.width(124.dp)
+					.padding(end = 8.dp),
+				verticalArrangement = Arrangement.Center,
 			) {
-				val tabs = ChannelListTab.entries
 				tabs.forEachIndexed { index, entry ->
 					ChannelTabChip(
 						label = stringResource(entry.labelRes()),
 						selected = tab == entry,
-						onFocused = { tab = entry },
+						onFocused = { onTabChange(entry) },
+						onReturn = { returnToList++ },
 						isFirst = index == 0,
 						isLast = index == tabs.lastIndex,
+						modifier = if (tab == entry) Modifier.focusRequester(railRequester) else Modifier,
 					)
-				}
-			}
-
-			when {
-				items.isEmpty() -> Text(
-					text = stringResource(if (state.loading) R.string.lbl_loading_elipses else R.string.lbl_channel_list_empty),
-					color = SecondaryText,
-					fontSize = 16.sp,
-					modifier = Modifier.padding(16.dp),
-				)
-
-				else -> LazyColumn(
-					state = listState,
-					modifier = Modifier.fillMaxSize(),
-				) {
-					itemsIndexed(items, key = { _, channel -> channel.id }) { index, channel ->
-						val isCurrent = channel.id == state.currentChannelId
-						val isInitial = tab == ChannelListTab.ALL && channel.id == initialId
-
-						ChannelRow(
-							channel = channel,
-							isCurrent = isCurrent,
-							now = now,
-							logoUrl = imageHelper.getPrimaryImageUrl(channel, height = 96),
-							isLast = index == items.lastIndex,
-							onClick = { onSelect(channel) },
-							onLongClick = { onToggleFavorite(channel) },
-							onClose = onClose,
-							modifier = if (isInitial) Modifier.focusRequester(focusRequester) else Modifier,
-						)
-					}
 				}
 			}
 		}
@@ -230,6 +244,13 @@ private fun ChannelListTab.labelRes() = when (this) {
 	ChannelListTab.ALL -> R.string.lbl_channel_list_all
 	ChannelListTab.FAVORITES -> R.string.lbl_favorites
 	ChannelListTab.RECENT -> R.string.lbl_channel_list_recent
+	ChannelListTab.MOVIES -> R.string.lbl_channel_list_movies
+	ChannelListTab.SERIES -> R.string.lbl_channel_list_series
+	ChannelListTab.KIDS -> R.string.lbl_channel_list_kids
+	ChannelListTab.NEWS -> R.string.lbl_channel_list_news
+	ChannelListTab.SPORTS -> R.string.lbl_channel_list_sports
+	ChannelListTab.MUSIC -> R.string.lbl_channel_list_music
+	ChannelListTab.RADIO -> R.string.lbl_channel_list_radio
 }
 
 @Composable
@@ -237,14 +258,17 @@ private fun ChannelTabChip(
 	label: String,
 	selected: Boolean,
 	onFocused: () -> Unit,
+	onReturn: () -> Unit,
 	isFirst: Boolean,
 	isLast: Boolean,
+	modifier: Modifier = Modifier,
 ) {
 	val interactionSource = remember { MutableInteractionSource() }
 	var focused by remember { mutableStateOf(false) }
 
 	Box(
-		modifier = Modifier
+		modifier = modifier
+			.fillMaxWidth()
 			.clip(RoundedCornerShape(16.dp))
 			.background(if (focused) RowFocusedBackground else Color.Transparent)
 			.onFocusChanged {
@@ -252,12 +276,17 @@ private fun ChannelTabChip(
 				if (it.isFocused) onFocused()
 			}
 			.onKeyEvent { event ->
-				// Keep focus inside the panel
+				// Keep focus inside the rail, left goes back to the channels
 				if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
 				when (event.key) {
-					Key.DirectionUp -> true
-					Key.DirectionLeft -> isFirst
-					Key.DirectionRight -> isLast
+					Key.DirectionUp -> isFirst
+					Key.DirectionDown -> isLast
+					Key.DirectionRight -> true
+					Key.DirectionLeft -> {
+						onReturn()
+						true
+					}
+
 					else -> false
 				}
 			}
@@ -265,9 +294,9 @@ private fun ChannelTabChip(
 				interactionSource = interactionSource,
 				indication = null,
 				role = Role.Tab,
-				onClick = onFocused,
+				onClick = onReturn,
 			)
-			.padding(horizontal = 14.dp, vertical = 6.dp),
+			.padding(horizontal = 14.dp, vertical = 8.dp),
 	) {
 		Text(
 			text = label,
@@ -289,6 +318,7 @@ private fun ChannelRow(
 	onClick: () -> Unit,
 	onLongClick: () -> Unit,
 	onClose: () -> Unit,
+	onRight: () -> Unit,
 	modifier: Modifier = Modifier,
 ) {
 	val interactionSource = remember { MutableInteractionSource() }
@@ -308,13 +338,17 @@ private fun ChannelRow(
 			.onKeyEvent { event ->
 				if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
 				when (event.key) {
-					// The list is not horizontal, left closes it and right must not leave it
+					// The list is not horizontal, left closes it and right moves to the category rail
 					Key.DirectionLeft -> {
 						onClose()
 						true
 					}
 
-					Key.DirectionRight -> true
+					Key.DirectionRight -> {
+						onRight()
+						true
+					}
+
 					Key.DirectionDown -> isLast
 					else -> false
 				}
@@ -442,6 +476,7 @@ class ChannelPanelView @JvmOverloads constructor(
 			state = current,
 			onSelect = onSelect,
 			onToggleFavorite = onToggleFavorite,
+			onTabChange = { tab -> state.value = state.value.copy(tab = tab) },
 			onClose = onClose,
 		)
 	}

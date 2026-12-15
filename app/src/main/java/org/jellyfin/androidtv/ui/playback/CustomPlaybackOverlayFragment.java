@@ -616,7 +616,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
             if (liveTvKeyHandler != null && liveTvKeyHandler.handle(event)) return true;
 
             if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                // OK and right open the channel list while Live TV is playing without controls
+                // Right and down open the channel list while Live TV is playing without controls, down falls back to the quick channel row when the list is disabled
                 if (channelPanel != null && channelPanel.handleKey(event)) return true;
 
                 if (!mGuideVisible)
