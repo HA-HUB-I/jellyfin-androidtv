@@ -2,6 +2,7 @@ package org.jellyfin.androidtv.ui;
 
 import android.content.Context;
 import android.graphics.Rect;
+import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.AbsListView;
@@ -20,6 +21,10 @@ import org.jellyfin.sdk.model.api.BaseItemDto;
 import org.koin.java.KoinJavaComponent;
 
 public class GuideChannelHeader extends RelativeLayout {
+    // Size of the channel logo in channel_header.xml
+    private static final int LOGO_WIDTH_SP = 100;
+    private static final int LOGO_HEIGHT_SP = 50;
+
     private AsyncImageView mChannelImage;
     private ImageView mFavImage;
     private BaseItemDto mChannel;
@@ -55,8 +60,11 @@ public class GuideChannelHeader extends RelativeLayout {
 
     public void loadImage() {
         ImageHelper imageHelper = KoinJavaComponent.<ImageHelper>get(ImageHelper.class);
+        // Only request what fits in the logo slot instead of the full size image
+        int logoWidth = Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, LOGO_WIDTH_SP, mContext.getResources().getDisplayMetrics()));
+        int logoHeight = Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, LOGO_HEIGHT_SP, mContext.getResources().getDisplayMetrics()));
         mChannelImage.load(
-                imageHelper.getPrimaryImageUrl(mChannel,null, ImageHelper.MAX_PRIMARY_IMAGE_HEIGHT),
+                imageHelper.getPrimaryImageUrl(mChannel, logoWidth, logoHeight),
                 null,
                 null,
                 0.0,

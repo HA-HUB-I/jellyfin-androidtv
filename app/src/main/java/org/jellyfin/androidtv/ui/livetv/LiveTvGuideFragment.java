@@ -58,6 +58,7 @@ import java.util.List;
 import java.util.UUID;
 
 import kotlin.Lazy;
+import kotlinx.coroutines.Job;
 import kotlinx.coroutines.flow.MutableStateFlow;
 import timber.log.Timber;
 
@@ -84,6 +85,8 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
     private View mResetButton;
 
     BaseItemDto mSelectedProgram;
+    final ProgramDetailCache mDetailCache = new ProgramDetailCache(64);
+    Job mDetailJob;
     RelativeLayout mSelectedProgramView;
 
     private List<BaseItemDto> mAllChannels;
@@ -111,6 +114,7 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+        GuideTiming.restart("guide opened");
         guideRowHeightPx = Utils.convertDpToPixel(requireContext(), GUIDE_ROW_HEIGHT_DP);
         guideRowWidthPerMinPx = Utils.convertDpToPixel(requireContext(), GUIDE_ROW_WIDTH_PER_MIN_DP);
 
@@ -423,6 +427,7 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
     private void pageGuideTo(LocalDateTime startTime) {
         if (startTime.isBefore(LocalDateTime.now())) startTime = LocalDateTime.now();
         Timber.i("page to %s", startTime);
+        GuideTiming.restart("page to " + startTime);
         TvManager.forceReload(); // don't allow cache
         if (mSelectedProgram != null) {
             mFirstFocusChannelId = mSelectedProgram.getChannelId();
@@ -476,6 +481,7 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
     }
 
     private void loadProgramData() {
+        mDetailCache.clear();
         mProgramRows.removeAllViews();
         mChannels.removeAllViews();
         mChannelStatus.setText("");
@@ -497,6 +503,7 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
 
         View firstFocusView;
         int displayedChannels = 0;
+        long rowsStart;
 
         @Override
         protected void onPreExecute() {
@@ -528,6 +535,7 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
             boolean first = true;
 
             Timber.d("*** About to iterate programs");
+            rowsStart = GuideTiming.now();
             LinearLayout prevRow = null;
             for (int i = start; i <= end; i++) {
                 if (isCancelled()) return null;
@@ -571,12 +579,15 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
 
                 displayedChannels++;
             }
+            GuideTiming.log("rows built", rowsStart, "rows=" + displayedChannels);
             return null;
         }
 
         @Override
         protected void onPostExecute(Void aVoid) {
             Timber.d("*** Display programs post execute");
+            GuideTiming.log("rows attached", rowsStart, "rows=" + displayedChannels);
+            logFirstDraw();
             if (mCurrentDisplayChannelEndNdx < mAllChannels.size()-1 && !mFilters.any()) {
                 // Show a paging row for channels below
                 int pageDnEnd = mCurrentDisplayChannelEndNdx + PAGE_SIZE;
@@ -609,6 +620,18 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
                 firstFocusView.requestFocus();
             }
         }
+    }
+
+    private void logFirstDraw() {
+        final View root = mProgramRows;
+        root.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                if (root.getViewTreeObserver().isAlive()) root.getViewTreeObserver().removeOnPreDrawListener(this);
+                GuideTiming.log("grid first draw");
+                return true;
+            }
+        });
     }
 
     private int currentCellId = 0;

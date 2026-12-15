@@ -104,7 +104,9 @@ public class TvManager {
     }
 
     public static void loadAllChannels(Fragment fragment, Function<Integer, Void> outerResponse) {
+        final long channelsStart = GuideTiming.now();
         TvManagerHelperKt.loadLiveTvChannels(fragment, channels -> {
+            GuideTiming.log("channels loaded", channelsStart, "count=" + (channels == null ? "failed" : channels.size()));
             if (channels != null) {
                 allChannels = new ArrayList<>(channels);
                 outerResponse.apply(fillChannelIds());
@@ -136,11 +138,15 @@ public class TvManager {
 
         endNdx = endNdx > channelIds.length ? channelIds.length : endNdx+1; //array copy range final ndx is exclusive
 
+        final long programsStart = GuideTiming.now();
         TvManagerHelperKt.getPrograms(fragment, Arrays.copyOfRange(channelIds, startNdx, endNdx), startTimeRounded, endTimeRounded, programs -> {
+            GuideTiming.log("programs loaded (total)", programsStart, "programs=" + (programs == null ? "failed" : programs.size()));
             programsLoadFailed = programs == null;
             if (programs != null) {
                 Timber.d("*** About to build dictionary");
+                final long dictStart = GuideTiming.now();
                 buildProgramsDict(programs, startTime);
+                GuideTiming.log("programs dictionary built", dictStart, "programs=" + programs.size());
                 Timber.d("*** Programs retrieval finished");
 
                 outerResponse.onResponse();
@@ -211,29 +217,29 @@ public class TvManager {
 
     // this makes focus movements more predictable for the grid view
     public static void setFocusParams(LinearLayout currentRow, LinearLayout otherRow, boolean up) {
-        for (int currentRowNdx = 0; currentRowNdx < currentRow.getChildCount(); currentRowNdx++) {
-            ProgramGridCell cell = (ProgramGridCell) currentRow.getChildAt(currentRowNdx);
-            ProgramGridCell otherCell = getOtherCell(otherRow, cell);
-            if (otherCell != null) {
-                if (up) {
-                    cell.setNextFocusUpId(otherCell.getId());
-                } else {
-                    cell.setNextFocusDownId(otherCell.getId());
-                }
-            }
+        int count = currentRow.getChildCount();
+        int otherCount = otherRow.getChildCount();
+        List<LocalDateTime> starts = new ArrayList<>(count);
+        List<LocalDateTime> otherEnds = new ArrayList<>(otherCount);
+        for (int i = 0; i < count; i++) {
+            starts.add(((ProgramGridCell) currentRow.getChildAt(i)).getProgram().getStartDate());
         }
-    }
+        for (int i = 0; i < otherCount; i++) {
+            otherEnds.add(((ProgramGridCell) otherRow.getChildAt(i)).getProgram().getEndDate());
+        }
 
-    private static ProgramGridCell getOtherCell(LinearLayout otherRow, ProgramGridCell cell) {
         // find first cell in other row where our left edge is within its body (will be first one who's right edge is greater than our left)
-        for (int otherRowNdx = 0; otherRowNdx < otherRow.getChildCount(); otherRowNdx++) {
-            ProgramGridCell otherCell = (ProgramGridCell) otherRow.getChildAt(otherRowNdx);
-            if (otherCell.getProgram().getEndDate() != null && cell.getProgram().getStartDate() != null &&
-                    otherCell.getProgram().getEndDate().isAfter(cell.getProgram().getStartDate())) {
-                return otherCell;
+        int[] targets = GuideFocusKt.findOverlappingCells(starts, otherEnds);
+        for (int i = 0; i < count; i++) {
+            if (targets[i] < 0) continue;
+            ProgramGridCell cell = (ProgramGridCell) currentRow.getChildAt(i);
+            int otherId = otherRow.getChildAt(targets[i]).getId();
+            if (up) {
+                cell.setNextFocusUpId(otherId);
+            } else {
+                cell.setNextFocusDownId(otherId);
             }
         }
-        return null;
     }
 
     public static void getScheduleRowsAsync(Fragment fragment, String seriesTimerId, final Presenter presenter, final MutableObjectAdapter<Row> rowAdapter) {

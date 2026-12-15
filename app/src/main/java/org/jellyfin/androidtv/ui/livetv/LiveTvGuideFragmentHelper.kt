@@ -68,21 +68,52 @@ fun LiveTvGuideFragment.toggleFavorite() {
 	}
 }
 
+/**
+ * Small least recently used cache for the full programme details that are fetched when a guide cell is focused.
+ * Moving back to a cell that was seen before does not need another request.
+ */
+class ProgramDetailCache(private val maxSize: Int = 64) {
+	private val items = object : LinkedHashMap<UUID, BaseItemDto>(16, 0.75f, true) {
+		override fun removeEldestEntry(eldest: MutableMap.MutableEntry<UUID, BaseItemDto>?) = size > maxSize
+	}
+
+	operator fun get(id: UUID): BaseItemDto? = items[id]
+
+	operator fun set(id: UUID, item: BaseItemDto) {
+		items[id] = item
+	}
+
+	fun clear() = items.clear()
+}
+
 fun LiveTvGuideFragment.refreshSelectedProgram() {
 	val api by inject<ApiClient>()
+	val selected = mSelectedProgram ?: return
 
-	viewLifecycleOwnerLiveData.value?.lifecycleScope?.launch {
+	// A newer selection makes the request for the previous one pointless
+	mDetailJob?.cancel()
+
+	val cached = mDetailCache[selected.id]
+	if (cached != null) {
+		// Recording state can change after the details were cached, the focused cell always has the latest
+		mSelectedProgram = cached.copy(timerId = selected.timerId, seriesTimerId = selected.seriesTimerId)
+		detailUpdateInternal()
+		return
+	}
+
+	mDetailJob = viewLifecycleOwnerLiveData.value?.lifecycleScope?.launch {
 		runCatching {
 			val item = withContext(Dispatchers.IO) {
-				api.userLibraryApi.getItem(mSelectedProgram.id).content
+				api.userLibraryApi.getItem(selected.id).content
 			}
-			mSelectedProgram = item
+			mDetailCache[selected.id] = item
+			if (mSelectedProgram?.id == selected.id) mSelectedProgram = item
 		}.onFailure { error ->
 			if (error is CancellationException) throw error
 			Timber.e(error, "Unable to get program details")
 		}
 
-		detailUpdateInternal()
+		if (mSelectedProgram?.id == selected.id) detailUpdateInternal()
 	}
 }
 
