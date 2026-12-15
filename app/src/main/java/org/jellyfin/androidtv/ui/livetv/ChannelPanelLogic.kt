@@ -5,6 +5,7 @@ import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.ChannelType
 import java.time.Duration
 import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 /**
@@ -67,7 +68,56 @@ fun availableTabs(channels: List<BaseItemDto>): List<ChannelListTab> =
 
 /** The [selected] tab when it is still available, otherwise "All". */
 fun resolveTab(selected: ChannelListTab, channels: List<BaseItemDto>): ChannelListTab =
-	if (selected in availableTabs(channels)) selected else ChannelListTab.ALL
+	coerceTab(selected, availableTabs(channels))
+
+/** The [selected] tab when it is one of the [tabs], otherwise "All". */
+fun coerceTab(selected: ChannelListTab, tabs: List<ChannelListTab>): ChannelListTab =
+	if (selected in tabs) selected else ChannelListTab.ALL
+
+/** What a row of the channel list shows, everything that is needed is prepared once when the channels are loaded. */
+data class ChannelRowModel(
+	val channel: BaseItemDto,
+	val logoUrl: String?,
+	val programStart: LocalDateTime?,
+	val programEnd: LocalDateTime?,
+	/** Formatted end time of the programme that is on now */
+	val endTime: String?,
+) {
+	val id: UUID get() = channel.id
+}
+
+fun createChannelRow(channel: BaseItemDto, logoUrl: String?, timeFormatter: DateTimeFormatter): ChannelRowModel {
+	val program = channel.currentProgram
+	return ChannelRowModel(
+		channel = channel,
+		logoUrl = logoUrl,
+		programStart = program?.startDate,
+		programEnd = program?.endDate,
+		endTime = program?.endDate?.format(timeFormatter),
+	)
+}
+
+/** The tabs to offer and the rows of every tab, so changing the tab only needs a lookup. */
+data class ChannelPanelContent(
+	val tabs: List<ChannelListTab> = emptyList(),
+	val rows: Map<ChannelListTab, List<ChannelRowModel>> = emptyMap(),
+) {
+	val isEmpty get() = rows[ChannelListTab.ALL].isNullOrEmpty()
+
+	fun rowsFor(tab: ChannelListTab): List<ChannelRowModel> = rows[tab].orEmpty()
+}
+
+/** Filter the [ordered] channels for every tab once, tabs without channels are left out (except "All"). */
+fun buildPanelContent(ordered: List<BaseItemDto>, toRow: (BaseItemDto) -> ChannelRowModel): ChannelPanelContent {
+	val rowsById = HashMap<UUID, ChannelRowModel>(ordered.size)
+	val rows = LinkedHashMap<ChannelListTab, List<ChannelRowModel>>()
+	for (tab in ChannelListTab.entries) {
+		val channels = filterChannelsForTab(ordered, tab)
+		if (tab != ChannelListTab.ALL && channels.isEmpty()) continue
+		rows[tab] = channels.map { rowsById.getOrPut(it.id) { toRow(it) } }
+	}
+	return ChannelPanelContent(tabs = rows.keys.toList(), rows = rows)
+}
 
 /** Fraction (0..1) of the programme that has aired at [now], or null when the times are not known. */
 fun programProgress(start: LocalDateTime?, end: LocalDateTime?, now: LocalDateTime): Float? {
@@ -81,3 +131,7 @@ fun programProgress(start: LocalDateTime?, end: LocalDateTime?, now: LocalDateTi
 /** Index of the item to focus when the list opens, the playing channel or the first item. */
 fun initialChannelIndex(channels: List<BaseItemDto>, currentId: UUID?): Int =
 	channels.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+
+/** Index of the row to focus when the list opens, the playing channel or the first row. */
+fun initialRowIndex(rows: List<ChannelRowModel>, currentId: UUID?): Int =
+	rows.indexOfFirst { it.id == currentId }.coerceAtLeast(0)

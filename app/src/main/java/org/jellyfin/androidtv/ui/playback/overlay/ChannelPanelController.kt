@@ -13,7 +13,12 @@ import org.jellyfin.androidtv.preference.LiveTvPreferences
 import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.preference.constant.LiveTvChannelOrder
 import org.jellyfin.androidtv.ui.livetv.GuideTiming
+import org.jellyfin.androidtv.ui.livetv.ChannelPanelContent
+import org.jellyfin.androidtv.ui.livetv.buildPanelContent
+import org.jellyfin.androidtv.ui.livetv.createChannelRow
 import org.jellyfin.androidtv.ui.livetv.orderChannelsForPanel
+import org.jellyfin.androidtv.util.ImageHelper
+import coil3.ImageLoader
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.liveTvApi
 import org.jellyfin.sdk.model.api.BaseItemDto
@@ -21,6 +26,9 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import timber.log.Timber
 import java.util.UUID
+
+/** Rows of every category whose logos are loaded in advance when the channels arrive */
+private const val PREFETCH_ROWS_PER_TAB = 12
 
 /**
  * Shows a list of channels with the programme that is on now at the side of the screen while watching Live TV.
@@ -50,6 +58,11 @@ class ChannelPanelController(
 	private val userPreferences by inject<UserPreferences>()
 	private val liveTvPreferences by inject<LiveTvPreferences>()
 	private val itemMutationRepository by inject<ItemMutationRepository>()
+	private val imageHelper by inject<ImageHelper>()
+	private val imageLoader by inject<ImageLoader>()
+
+	/** The channels in list order, the rows of every category are derived from it. */
+	private var channels: List<BaseItemDto> = emptyList()
 
 	private var loadJob: Job? = null
 	private var previousFocus: View? = null
@@ -122,12 +135,13 @@ class ChannelPanelController(
 				val favoritesFirst = liveTvPreferences[LiveTvPreferences.favsAtTop]
 
 				withContext(Dispatchers.IO) {
-					val channels = api.liveTvApi.getLiveTvChannels(addCurrentProgram = true).content.items
-					orderChannelsForPanel(channels, order, favoritesFirst)
+					val items = api.liveTvApi.getLiveTvChannels(addCurrentProgram = true).content.items
+					orderChannelsForPanel(items, order, favoritesFirst)
 				}
-			}.onSuccess { channels ->
-				GuideTiming.log("channel panel channels loaded", requestStart, "count=${channels.size}")
-				view.state.value = view.state.value.copy(channels = channels, loading = false)
+			}.onSuccess { ordered ->
+				GuideTiming.log("channel panel channels loaded", requestStart, "count=${ordered.size}")
+				channels = ordered
+				publishContent()
 			}.onFailure { error ->
 				if (error is CancellationException) throw error
 				Timber.w(error, "Unable to load channels for the channel list")
@@ -136,15 +150,39 @@ class ChannelPanelController(
 		}
 	}
 
+	/**
+	 * Prepare the rows of all categories off the main thread so switching the category is a lookup, then show them
+	 * and start loading the logos that are visible first.
+	 */
+	private suspend fun publishContent() {
+		val source = channels
+		val content = withContext(Dispatchers.Default) {
+			val start = GuideTiming.now()
+			buildPanelContent(source) { channel ->
+				createChannelRow(channel, imageHelper.getPrimaryImageUrl(channel, height = CHANNEL_LOGO_HEIGHT), ChannelTimeFormatter)
+			}.also { GuideTiming.log("channel panel rows built", start, "tabs=${it.tabs.size}") }
+		}
+		view.state.value = view.state.value.copy(content = content, loading = false)
+		prefetchLogos(content)
+	}
+
+	/** Fill the memory cache with the logos at the top of every category, the rest is loaded when scrolled to. */
+	private fun prefetchLogos(content: ChannelPanelContent) {
+		val urls = content.rows.values
+			.flatMap { rows -> rows.take(PREFETCH_ROWS_PER_TAB) }
+			.mapNotNull { it.logoUrl }
+			.distinct()
+		urls.forEach { imageLoader.enqueue(channelLogoRequest(view.context, it)) }
+	}
+
 	private fun toggleFavorite(channel: BaseItemDto) {
 		scope.launch {
 			runCatching {
 				itemMutationRepository.setFavorite(channel.id, !(channel.userData?.isFavorite ?: false))
 			}.onSuccess { userData ->
 				// The order is kept until the list opens again so rows do not jump below the focus
-				view.state.value = view.state.value.copy(
-					channels = view.state.value.channels.map { if (it.id == channel.id) it.copy(userData = userData) else it }
-				)
+				channels = channels.map { if (it.id == channel.id) it.copy(userData = userData) else it }
+				publishContent()
 			}.onFailure { error ->
 				if (error is CancellationException) throw error
 				Timber.w(error, "Unable to change favorite")
