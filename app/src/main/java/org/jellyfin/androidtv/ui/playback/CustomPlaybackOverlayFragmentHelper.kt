@@ -70,7 +70,15 @@ fun CustomPlaybackOverlayFragment.playChannel(id: UUID) {
 	viewLifecycleOwnerLiveData.value?.lifecycleScope?.launch {
 		runCatching {
 			withContext(Dispatchers.IO) {
-				api.userLibraryApi.getItem(id).content
+				val channel = api.liveTvApi.getChannel(id).content
+				val currentProgram = channel.currentProgram
+				if (currentProgram == null) channel
+				else channel.copy(
+					premiereDate = currentProgram.premiereDate,
+					endDate = currentProgram.endDate,
+					officialRating = currentProgram.officialRating,
+					runTimeTicks = currentProgram.runTimeTicks,
+				)
 			}
 		}.fold(
 			onSuccess = { channel ->
