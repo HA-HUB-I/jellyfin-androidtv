@@ -114,7 +114,7 @@ This work was done with substantial help from an AI coding assistant (Claude by 
 maintainer's direction:
 
 * five parallel analysis passes (guide UI, remote/zapping, channels and ordering, home and settings,
-  build/test/upstream workflow) produced the documents in `docs/dev/analysis/`;
+  build/test/upstream workflow) produced the documents in `docs/analysis/`;
 * the assistant wrote and refactored most code and tests, built the app, installed it on the Fire TV,
   drove the remote over adb, captured screenshots and read timing logs;
 * every behaviour claim above marked as measured comes from a run on the real device; items in section 8
