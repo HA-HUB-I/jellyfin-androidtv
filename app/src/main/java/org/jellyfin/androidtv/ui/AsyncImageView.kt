@@ -85,12 +85,18 @@ class AsyncImageView @JvmOverloads constructor(
 				if (blurHashBitmap != null) placeholderOrBlurHash = blurHashBitmap.toDrawable(resources)
 			}
 
+			// A drawable can not be used as request data without a keyer, show it directly when there is nothing to crop
+			if (url == null && !circleCrop) {
+				withContext(Dispatchers.Main) { setImageDrawable(placeholder) }
+				return@launch
+			}
+
 			// Start loading image or placeholder
 			val request = if (url == null) {
 				ImageRequest.Builder(context).apply {
 					target(this@AsyncImageView)
 					data(placeholder)
-					if (circleCrop) transformations(CircleCropTransformation())
+					transformations(CircleCropTransformation())
 				}.build()
 			} else {
 				ImageRequest.Builder(context).apply {
