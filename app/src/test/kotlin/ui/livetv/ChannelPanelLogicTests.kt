@@ -9,6 +9,7 @@ import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ChannelType
 import org.jellyfin.sdk.model.api.UserItemDataDto
 import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 class ChannelPanelLogicTests : FunSpec({
@@ -120,5 +121,43 @@ class ChannelPanelLogicTests : FunSpec({
 		initialChannelIndex(all, one.id) shouldBe 2
 		initialChannelIndex(all, UUID.randomUUID()) shouldBe 0
 		initialChannelIndex(all, null) shouldBe 0
+	}
+
+	test("panel content has the rows of every available tab") {
+		val ordered = orderChannelsForPanel(all, LiveTvChannelOrder.CHANNEL_NUMBER, false)
+		val formatter = DateTimeFormatter.ofPattern("HH:mm")
+		val content = buildPanelContent(ordered) { createChannelRow(it, "logo/${it.name}", formatter) }
+
+		content.tabs shouldBe listOf(ChannelListTab.ALL, ChannelListTab.FAVORITES, ChannelListTab.RECENT)
+		content.rowsFor(ChannelListTab.ALL).map { it.channel } shouldBe ordered
+		content.rowsFor(ChannelListTab.FAVORITES).map { it.channel } shouldBe listOf(two, none)
+		content.rowsFor(ChannelListTab.RECENT).map { it.channel } shouldBe listOf(ten, two)
+		content.rowsFor(ChannelListTab.NEWS) shouldBe emptyList()
+		content.isEmpty shouldBe false
+		ChannelPanelContent().isEmpty shouldBe true
+	}
+
+	test("a channel has the same row model in every tab") {
+		val ordered = orderChannelsForPanel(all, LiveTvChannelOrder.CHANNEL_NUMBER, false)
+		val content = buildPanelContent(ordered) { createChannelRow(it, null, DateTimeFormatter.ISO_LOCAL_TIME) }
+
+		val inAll = content.rowsFor(ChannelListTab.ALL).first { it.channel == two }
+		val inFavorites = content.rowsFor(ChannelListTab.FAVORITES).first { it.channel == two }
+		(inAll === inFavorites) shouldBe true
+	}
+
+	test("row models format the end time of the current programme") {
+		val end = LocalDateTime.of(2026, 1, 1, 21, 30)
+		val withProgram = one.copy(currentProgram = BaseItemDto(id = UUID.randomUUID(), type = BaseItemKind.PROGRAM, endDate = end))
+		val row = createChannelRow(withProgram, "logo", DateTimeFormatter.ofPattern("HH:mm"))
+
+		row.endTime shouldBe "21:30"
+		row.programEnd shouldBe end
+		createChannelRow(one, null, DateTimeFormatter.ofPattern("HH:mm")).endTime shouldBe null
+	}
+
+	test("a tab that is no longer offered falls back to all") {
+		coerceTab(ChannelListTab.NEWS, listOf(ChannelListTab.ALL, ChannelListTab.KIDS)) shouldBe ChannelListTab.ALL
+		coerceTab(ChannelListTab.KIDS, listOf(ChannelListTab.ALL, ChannelListTab.KIDS)) shouldBe ChannelListTab.KIDS
 	}
 })
