@@ -113,6 +113,18 @@ fun SettingsLiveTvGuideOptionsScreen() {
 			)
 		}
 
+		item {
+			var zapShowInfo by rememberPreference(userPreferences, UserPreferences.liveTvZapShowInfo)
+
+			ListButton(
+				headingContent = { Text(stringResource(R.string.lbl_zap_show_info)) },
+				captionContent = { Text(stringResource(R.string.lbl_zap_show_info_description)) },
+				trailingContent = { Checkbox(checked = zapShowInfo) },
+				onClick = { zapShowInfo = !zapShowInfo },
+				modifier = Modifier.focusKey("zap_show_info")
+			)
+		}
+
 		item { ListSection(headingContent = { Text(stringResource(R.string.lbl_show_indicators)) }) }
 
 		items(indicators) { (preference, label) ->

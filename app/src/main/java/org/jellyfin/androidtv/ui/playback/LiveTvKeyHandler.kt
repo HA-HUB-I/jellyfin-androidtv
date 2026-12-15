@@ -38,6 +38,8 @@ class LiveTvKeyHandler(
 		fun showGuide()
 		fun hideGuide()
 		fun showOverlayText(text: String?)
+		fun showChannelInfo(channel: BaseItemDto)
+		fun isZapShowInfo(): Boolean
 		fun isControlsVisible(): Boolean
 		fun isZapWithDpad(): Boolean
 		fun isZapWithSeekKeys(): Boolean
@@ -67,7 +69,7 @@ class LiveTvKeyHandler(
 		requestedId = target.id
 		requestedTime = SystemClock.uptimeMillis()
 		host.switchChannel(target.id)
-		hideOverlayLater()
+		announce(target)
 	}
 	private val commitTask = Runnable { commitNumberEntry() }
 	private val hideOverlayTask = Runnable { host.showOverlayText(null) }
@@ -105,7 +107,10 @@ class LiveTvKeyHandler(
 			keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD && host.isZapWithSeekKeys() -> zap(event, 1)
 			keyCode == KeyEvent.KEYCODE_MEDIA_REWIND && host.isZapWithSeekKeys() -> zap(event, -1)
 			keyCode == KeyEvent.KEYCODE_LAST_CHANNEL -> {
-				if (event.repeatCount == 0) host.getLastChannelId()?.let { tune(it) }
+				if (event.repeatCount == 0) host.getLastChannelId()?.let { id ->
+					tune(id)
+					withZapper { zapper -> zapper.channels.firstOrNull { it.id == id }?.let { announce(it) } }
+				}
 				true
 			}
 
@@ -177,6 +182,17 @@ class LiveTvKeyHandler(
 		host.switchChannel(id)
 	}
 
+	/** Show the channel info banner, or hide the number overlay after a while when the banner is disabled */
+	private fun announce(channel: BaseItemDto) {
+		if (host.isZapShowInfo()) {
+			handler.removeCallbacks(hideOverlayTask)
+			host.showOverlayText(null)
+			host.showChannelInfo(channel)
+		} else {
+			hideOverlayLater()
+		}
+	}
+
 	/** Channel to step from, takes a channel that was just requested into account as playback is not updated yet */
 	private fun baseChannelId(): UUID? {
 		val pending = pendingTarget?.id
@@ -228,7 +244,7 @@ class LiveTvKeyHandler(
 				host.showMessage(R.string.msg_channel_not_found)
 			} else {
 				host.showOverlayText(describe(channel))
-				hideOverlayLater()
+				announce(channel)
 				if (channel.id != host.getCurrentChannelId()) tune(channel.id)
 			}
 		}

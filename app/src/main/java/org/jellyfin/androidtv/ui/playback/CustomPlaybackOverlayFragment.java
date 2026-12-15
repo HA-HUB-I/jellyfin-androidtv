@@ -390,6 +390,9 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
             } else if (item instanceof BaseItemDto) {
                 hidePopupPanel();
                 switchChannel(((BaseItemDto) item).getId());
+                if (userPreferences.getValue().get(UserPreferences.Companion.getLiveTvZapShowInfo())) {
+                    showChannelInfo((BaseItemDto) item);
+                }
             }
         }
     };
@@ -444,6 +447,16 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
             if (binding == null) return;
             binding.channelNumberEntry.setText(text);
             binding.channelNumberEntry.setVisibility(text == null ? View.GONE : View.VISIBLE);
+        }
+
+        @Override
+        public void showChannelInfo(@NonNull BaseItemDto channel) {
+            CustomPlaybackOverlayFragment.this.showChannelInfo(channel);
+        }
+
+        @Override
+        public boolean isZapShowInfo() {
+            return userPreferences.getValue().get(UserPreferences.Companion.getLiveTvZapShowInfo());
         }
 
         @Override
@@ -727,6 +740,14 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         switchChannel(id, true);
     }
 
+    private void showChannelInfo(@NonNull BaseItemDto channel) {
+        // Only available as a banner on top of the video, never together with the controls, guide or popups
+        if (binding == null || mGuideVisible || mPopupPanelVisible || mIsVisible) return;
+        if (leanbackOverlayFragment != null && leanbackOverlayFragment.isControlsOverlayVisible()) return;
+
+        binding.channelBanner.show(api.getValue(), LifecycleOwnerKt.getLifecycleScope(getViewLifecycleOwner()), channel);
+    }
+
     public void switchChannel(UUID id, boolean hideGuide) {
         if (id == null) return;
 
@@ -812,6 +833,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         // Already showing!
         if (mIsVisible) return;
 
+        binding.channelBanner.hide();
         binding.topPanel.startAnimation(slideDown);
         mIsVisible = true;
         binding.skipOverlay.setSkipUiEnabled(!mIsVisible && !mGuideVisible && !mPopupPanelVisible);
@@ -827,6 +849,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
     }
 
     private void showChapterPanel() {
+        binding.channelBanner.hide();
         setFadingEnabled(false);
         binding.popupArea.startAnimation(showPopup);
         binding.skipOverlay.setSkipUiEnabled(!mIsVisible && !mGuideVisible && !mPopupPanelVisible);
@@ -840,6 +863,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
     }
 
     public void showGuide() {
+        binding.channelBanner.hide();
         hide();
         leanbackOverlayFragment.setShouldShowOverlay(false);
         leanbackOverlayFragment.hideOverlay();
