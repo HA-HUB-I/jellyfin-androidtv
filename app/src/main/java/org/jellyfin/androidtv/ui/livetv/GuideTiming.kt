@@ -4,7 +4,7 @@ import android.os.SystemClock
 import timber.log.Timber
 
 /**
- * Lightweight timing logs for the phases of opening and paging the Live TV guide. Everything is logged at debug level
+ * Lightweight timing logs for the phases of opening and paging the Live TV guide. Everything is logged at info level
  * with the `GuideTiming` prefix so the numbers can be read with `adb logcat | grep GuideTiming`.
  */
 object GuideTiming {
@@ -25,7 +25,7 @@ object GuideTiming {
 	fun restart(reason: String) {
 		label = reason
 		origin = now()
-		Timber.d("%s start: %s", PREFIX, reason)
+		Timber.i("%s start: %s", PREFIX, reason)
 	}
 
 	/**
@@ -37,6 +37,6 @@ object GuideTiming {
 	fun log(event: String, phaseStart: Long = 0L, details: String = "") {
 		val current = now()
 		val phase = if (phaseStart > 0L) "${current - phaseStart} ms" else "-"
-		Timber.d("%s %s: phase=%s sinceStart=%d ms (%s) %s", PREFIX, event, phase, current - origin, label, details)
+		Timber.i("%s %s: phase=%s sinceStart=%d ms (%s) %s", PREFIX, event, phase, current - origin, label, details)
 	}
 }
