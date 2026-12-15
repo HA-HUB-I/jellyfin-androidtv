@@ -25,6 +25,8 @@ class HomeFragmentLiveTVRow(
 
 		// Live TV Guide button
 		adapter.add(GridButton(LiveTvOption.LIVE_TV_GUIDE_OPTION_ID, activity.getString(R.string.lbl_live_tv_guide)))
+		// Live TV Channels button
+		adapter.add(GridButton(LiveTvOption.LIVE_TV_CHANNELS_OPTION_ID, activity.getString(R.string.channels)))
 		// Live TV Recordings button
 		adapter.add(GridButton(LiveTvOption.LIVE_TV_RECORDINGS_OPTION_ID, activity.getString(R.string.lbl_recorded_tv)))
 		if (Utils.canManageRecordings(userRepository.currentUser.value)) {

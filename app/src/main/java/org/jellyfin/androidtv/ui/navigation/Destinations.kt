@@ -112,6 +112,9 @@ object Destinations {
 	val liveTvGuide = fragmentDestination<LiveTvGuideFragment>()
 	val liveTvSchedule = fragmentDestination<BrowseScheduleFragment>()
 	val liveTvRecordings = fragmentDestination<BrowseRecordingsFragment>()
+	val liveTvChannels = fragmentDestination<BrowseViewFragment> {
+		putBoolean(Extras.IsLiveTvChannels, true)
+	}
 	val liveTvSeriesRecordings = fragmentDestination<BrowseViewFragment> {
 		putBoolean(Extras.IsLiveTvSeriesRecordings, true)
 	}
