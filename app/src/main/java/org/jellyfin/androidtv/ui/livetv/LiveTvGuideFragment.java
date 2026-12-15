@@ -58,6 +58,7 @@ import java.util.List;
 import java.util.UUID;
 
 import kotlin.Lazy;
+import kotlinx.coroutines.Job;
 import kotlinx.coroutines.flow.MutableStateFlow;
 import timber.log.Timber;
 
@@ -84,6 +85,8 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
     private View mResetButton;
 
     BaseItemDto mSelectedProgram;
+    final ProgramDetailCache mDetailCache = new ProgramDetailCache(64);
+    Job mDetailJob;
     RelativeLayout mSelectedProgramView;
 
     private List<BaseItemDto> mAllChannels;
@@ -476,6 +479,7 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
     }
 
     private void loadProgramData() {
+        mDetailCache.clear();
         mProgramRows.removeAllViews();
         mChannels.removeAllViews();
         mChannelStatus.setText("");
