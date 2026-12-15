@@ -443,11 +443,18 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
             binding.channelNumberEntry.setText(text);
             binding.channelNumberEntry.setVisibility(text == null ? View.GONE : View.VISIBLE);
         }
+
+        @Override
+        public void showMessage(int message) {
+            Utils.showToast(requireContext(), getString(message));
+        }
     };
 
     private OnBackPressedCallback backPressedCallback = new OnBackPressedCallback(true) {
         @Override
         public void handleOnBackPressed() {
+            if (liveTvKeyHandler != null && liveTvKeyHandler.cancelNumberEntry()) return;
+
             if (mPopupPanelVisible) {
                 // back should just hide the popup panel
                 hidePopupPanel();

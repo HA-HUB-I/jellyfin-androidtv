@@ -36,4 +36,16 @@ class ChannelZapperTests : FunSpec({
 		zapper.step(null, -1) shouldBe none
 		ChannelZapper(emptyList()).step(ch1.id, 1) shouldBe null
 	}
+
+	test("find by number matches numerically") {
+		zapper.findByNumber("2") shouldBe ch2
+		zapper.findByNumber("02") shouldBe ch2
+		zapper.findByNumber("2.1") shouldBe ch21
+		zapper.findByNumber("99") shouldBe null
+	}
+
+	test("longer matches are detected") {
+		zapper.hasLongerMatch("1") shouldBe true
+		zapper.hasLongerMatch("10") shouldBe false
+	}
 })

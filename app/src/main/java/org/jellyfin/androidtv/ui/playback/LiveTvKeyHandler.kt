@@ -4,11 +4,13 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
+import androidx.annotation.StringRes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.ui.livetv.ChannelZapper
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.liveTvApi
@@ -19,7 +21,7 @@ import java.util.UUID
 
 /**
  * Handles the remote control keys that are specific to Live TV playback: channel up/down, last channel, guide and
- * Nothing is handled when no Live TV channel is playing.
+ * direct channel number entry. Nothing is handled when no Live TV channel is playing.
  */
 class LiveTvKeyHandler(
 	private val api: ApiClient,
@@ -36,6 +38,7 @@ class LiveTvKeyHandler(
 		fun showGuide()
 		fun hideGuide()
 		fun showOverlayText(text: String?)
+		fun showMessage(@StringRes message: Int)
 	}
 
 	private val handler = Handler(Looper.getMainLooper())
@@ -50,6 +53,9 @@ class LiveTvKeyHandler(
 	private var requestedId: UUID? = null
 	private var requestedTime = 0L
 
+	private val numberEntry = StringBuilder()
+	val isNumberEntryActive get() = numberEntry.isNotEmpty()
+
 	private val tuneTask = Runnable {
 		val target = pendingTarget ?: return@Runnable
 		pendingTarget = null
@@ -58,6 +64,7 @@ class LiveTvKeyHandler(
 		host.switchChannel(target.id)
 		hideOverlayLater()
 	}
+	private val commitTask = Runnable { commitNumberEntry() }
 	private val hideOverlayTask = Runnable { host.showOverlayText(null) }
 
 	fun handle(event: KeyEvent): Boolean {
@@ -85,6 +92,23 @@ class LiveTvKeyHandler(
 				true
 			}
 
+			digitOf(keyCode) != null -> {
+				if (event.repeatCount == 0) addDigit(digitOf(keyCode)!!)
+				true
+			}
+
+			isNumberEntryActive && (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER ||
+				keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) -> {
+				if (event.repeatCount == 0) commitNumberEntry()
+				true
+			}
+
+			isNumberEntryActive && (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE ||
+				keyCode == KeyEvent.KEYCODE_BUTTON_B) -> {
+				cancelNumberEntry()
+				true
+			}
+
 			else -> false
 		}
 
@@ -92,9 +116,23 @@ class LiveTvKeyHandler(
 		return handled
 	}
 
+	fun cancelNumberEntry(): Boolean {
+		if (!isNumberEntryActive) return false
+		numberEntry.setLength(0)
+		handler.removeCallbacks(commitTask)
+		host.showOverlayText(null)
+		return true
+	}
+
 	fun release() {
 		handler.removeCallbacksAndMessages(null)
 		waiting.clear()
+	}
+
+	private fun digitOf(keyCode: Int): Int? = when (keyCode) {
+		in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> keyCode - KeyEvent.KEYCODE_0
+		in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> keyCode - KeyEvent.KEYCODE_NUMPAD_0
+		else -> null
 	}
 
 	private fun zap(event: KeyEvent, direction: Int): Boolean {
@@ -140,6 +178,45 @@ class LiveTvKeyHandler(
 		handler.postDelayed(hideOverlayTask, OVERLAY_HIDE_DELAY)
 	}
 
+	private fun addDigit(digit: Int) {
+		if (numberEntry.length >= MAX_DIGITS) numberEntry.setLength(0)
+		numberEntry.append(digit)
+		pendingTarget = null
+		handler.removeCallbacks(tuneTask)
+		handler.removeCallbacks(hideOverlayTask)
+		host.showOverlayText(numberEntry.toString())
+
+		handler.removeCallbacks(commitTask)
+		handler.postDelayed(commitTask, NUMBER_TIMEOUT)
+
+		// Commit right away when typing more digits can not lead to another channel
+		val typed = numberEntry.toString()
+		withZapper { zapper ->
+			if (numberEntry.toString() == typed && zapper.findByNumber(typed) != null && !zapper.hasLongerMatch(typed)) {
+				commitNumberEntry()
+			}
+		}
+	}
+
+	private fun commitNumberEntry() {
+		if (!isNumberEntryActive) return
+		val typed = numberEntry.toString()
+		numberEntry.setLength(0)
+		handler.removeCallbacks(commitTask)
+
+		withZapper { zapper ->
+			val channel = zapper.findByNumber(typed)
+			if (channel == null) {
+				host.showOverlayText(null)
+				host.showMessage(R.string.msg_channel_not_found)
+			} else {
+				host.showOverlayText(describe(channel))
+				hideOverlayLater()
+				if (channel.id != host.getCurrentChannelId()) tune(channel.id)
+			}
+		}
+	}
+
 	private fun withZapper(action: (ChannelZapper) -> Unit) {
 		val current = zapper
 		if (current != null) return action(current)
@@ -172,6 +249,8 @@ class LiveTvKeyHandler(
 		const val DEBOUNCE_DELAY = 350L
 		const val REPEAT_INTERVAL = 400L
 		const val REQUEST_VALID_TIME = 3000L
+		const val NUMBER_TIMEOUT = 2000L
 		const val OVERLAY_HIDE_DELAY = 2000L
+		const val MAX_DIGITS = 5
 	}
 }

@@ -24,6 +24,18 @@ class ChannelZapper(channels: Collection<BaseItemDto>) {
 		return channels[Math.floorMod(index + direction, channels.size)]
 	}
 
+	/** Find the channel with exactly the number that was typed, "7" matches "07" and "7.1" matches "7-1". */
+	fun findByNumber(typed: String): BaseItemDto? {
+		val parts = numberParts(typed) ?: return null
+		return channels.firstOrNull { numberParts(it.number) == parts }
+	}
+
+	/** Whether there is a channel with a number that starts with the typed digits but is longer. */
+	fun hasLongerMatch(typed: String): Boolean = channels.any {
+		val number = it.number?.trim().orEmpty()
+		number.length > typed.length && number.startsWith(typed)
+	}
+
 	companion object {
 		private val numberRegex = Regex("\\d+")
 
